@@ -1,4 +1,3 @@
-
 name: SkyTrack CI Pipeline
 
 on:
@@ -55,17 +54,17 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build Docker image
+      - name: Build Docker runtime image
         run: |
-          docker build -t skytrack:ci .
+          docker build --pull --target runtime -t skytrack:ci .
 
-      - name: Run Trivy vulnerability scan
+      - name: Run Trivy security scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           scan-type: 'image'
           image-ref: 'skytrack:ci'
           format: 'table'
-          scanners: 'vuln'
+          scanners: 'vuln,secret'
           exit-code: '1'
           ignore-unfixed: 'false'
           severity: 'HIGH,CRITICAL'

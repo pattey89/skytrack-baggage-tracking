@@ -1,10 +1,13 @@
-# Python virtual environment
+# Python virtual environments
 .venv/
 venv/
 
-# Python cache files
+# Python cache and testing files
 __pycache__/
 *.pyc
+.pytest_cache/
+.coverage
+htmlcov/
 
 # Environment variables and secrets
 .env
@@ -18,12 +21,16 @@ __pycache__/
 *.tfstate
 *.tfstate.*
 *.tfplan
+tfplan
 crash.log
 crash.*.log
 
-# Terraform variable files that may contain secrets
+# Terraform sensitive variable files
 *.tfvars
 *.tfvars.json
+
+# Terraform temporary files
+*.tf.disabled
 
 # Local AWS configuration
 .aws/
@@ -32,5 +39,13 @@ crash.*.log
 .vscode/
 .DS_Store
 Thumbs.db
-# Generated Trivy vulnerability reports
+
+# Generated Trivy security reports
 trivy-*.json
+trivy-*.txt
+trivy-*.log
+
+# Experimental Dockerfiles
+Dockerfile.alpine
+Dockerfile.alpine-test
+Dockerfile.multistage

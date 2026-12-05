@@ -1,8 +1,7 @@
+# Stage 1: Builder
+FROM python:3.12-alpine AS builder
 
-FROM python:3.12-slim
-
-RUN apt-get update && apt-get upgrade -y \
-    && rm -rf /var/lib/apt/lists/*
+RUN apk upgrade --no-cache
 
 WORKDIR /app
 
@@ -10,12 +9,33 @@ COPY requirements.txt .
 
 RUN python -m pip install --no-cache-dir --upgrade pip
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m venv --without-pip /opt/venv
+
+RUN python -m pip --python /opt/venv install \
+    --no-cache-dir -r requirements.txt
+
+
+# Stage 2: Runtime
+FROM python:3.12-alpine AS runtime
+
+RUN apk upgrade --no-cache
+
+WORKDIR /app
+
+# Remove unnecessary package installation tools
+RUN python -m pip uninstall -y pip \
+    && rm -rf /usr/local/lib/python3.12/ensurepip
+
+# Copy application dependencies from builder
+COPY --from=builder /opt/venv /opt/venv
+
+ENV PATH="/opt/venv/bin:$PATH"
 
 COPY app.py .
 
-RUN groupadd --system appgroup \
-    && useradd --system --gid appgroup --no-create-home appuser
+# Create non-root user
+RUN addgroup -S appgroup \
+    && adduser -S -H -G appgroup appuser
 
 USER appuser
 
