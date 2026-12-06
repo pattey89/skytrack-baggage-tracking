@@ -29,6 +29,10 @@ crash.*.log
 *.tfvars
 *.tfvars.json
 
+# Local Terraform backend configuration
+backend.hcl
+*.tfbackend
+
 # Terraform temporary files
 *.tf.disabled
 
