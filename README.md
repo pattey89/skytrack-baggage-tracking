@@ -1,14 +1,10 @@
-
 # SkyTrack — AWS Cloud & DevOps Project
 
 ## Project Overview
 
-SkyTrack is an airline baggage tracking application designed
-to demonstrate AWS cloud infrastructure, infrastructure
-automation, containerization, CI/CD, networking, and security.
+SkyTrack is an airline baggage tracking application designed to demonstrate AWS cloud infrastructure, infrastructure automation, containerization, CI/CD, networking, security, monitoring, and cost optimization.
 
-The primary focus is building a secure, scalable cloud
-deployment environment using modern DevOps practices.
+The primary focus is implementing a secure, scalable cloud architecture using modern DevOps and infrastructure engineering practices.
 
 ## Technology Stack
 
@@ -20,146 +16,375 @@ deployment environment using modern DevOps practices.
 | GitHub Actions | Continuous integration |
 | Trivy | Vulnerability and security scanning |
 | Amazon ECR | Container image registry |
+| Amazon ECS | Container orchestration |
+| AWS Fargate | Serverless container compute |
+| Application Load Balancer | Application traffic distribution |
 | Amazon VPC | Network isolation |
+| AWS PrivateLink | Private AWS service connectivity |
+| VPC Gateway Endpoints | Private S3 and DynamoDB connectivity |
 | AWS IAM | Identity and access management |
 | AWS KMS | Encryption key management |
 | Amazon S3 | Terraform remote state |
-| Amazon CloudWatch | Logging and monitoring |
+| Amazon CloudWatch | Application and network logging |
 | Python Flask | Baggage tracking API |
 | Pytest | Automated application testing |
 
+## Cloud Architecture
+
+SkyTrack runs on Amazon ECS Fargate within private subnets across two Availability Zones.
+
+An internet-facing Application Load Balancer provides controlled application access from a trusted development IP address.
+
+ECS tasks communicate with supported AWS services through VPC endpoints without requiring a NAT Gateway or public IP addresses.
+
+### Application Traffic Flow
+
+Trusted Developer → Application Load Balancer → Private ECS Fargate Task
+
+### AWS Service Connectivity
+
+- ECR API endpoint: Container registry authentication and API operations.
+- ECR Docker endpoint: Container registry communication.
+- S3 gateway endpoint: Container image layer downloads.
+- CloudWatch Logs endpoint: Application log delivery.
+- DynamoDB gateway endpoint: Prepared for future database integration.
+
 ## Implemented Infrastructure
 
-- Custom VPC with CIDR 10.0.0.0/16
-- Two public and two private subnets across two Availability Zones
-- Internet Gateway and NAT Gateway
-- Public and private route tables
-- Restricted security group rules
-- S3 and DynamoDB gateway endpoints
-- ECR API, ECR Docker, and CloudWatch Logs interface endpoints
-- VPC Flow Logs
-- Amazon ECR repository with immutable image tags
-- Encrypted and versioned Terraform remote state
-- Customer-managed KMS key with automatic rotation
-- Native Terraform state locking
+### Networking
+
+- Custom VPC with CIDR 10.0.0.0/16.
+- Two public and two private subnets across two Availability Zones.
+- Internet Gateway for public subnet connectivity.
+- Public and private route tables.
+- Restricted security group rules.
+- S3 and DynamoDB gateway endpoints.
+- ECR API, ECR Docker, and CloudWatch Logs interface endpoints.
+- VPC Flow Logs.
+- Optional NAT Gateway controlled through Terraform.
+- NAT Gateway disabled in the current deployment.
+- No default internet route in the private route table.
+
+### Container Infrastructure
+
+- Amazon ECR repository with immutable image tags.
+- ECR image scanning on push.
+- ECR image lifecycle management.
+- Amazon ECS cluster.
+- ECS Fargate service.
+- ECS task definition.
+- Separate ECS execution and application task roles.
+- Private task networking with public IP assignment disabled.
+- Automated deployment circuit breaker and rollback.
+- CloudWatch application log group with seven-day retention.
+
+### Application Load Balancer
+
+- Internet-facing Application Load Balancer across two public subnets.
+- HTTP listener on port 80 for controlled development testing.
+- Inbound access restricted to a trusted IPv4 /32 CIDR.
+- IP-based target group.
+- Application traffic forwarded to container port 5000.
+- Automated health checks using the /health endpoint.
+- ECS inbound traffic restricted to the ALB security group.
+
+### Terraform Remote State
+
+- Amazon S3 remote backend.
+- Customer-managed KMS encryption key.
+- Automatic KMS key rotation.
+- S3 bucket versioning.
+- S3 public access blocking.
+- Native Terraform state locking.
+- Deletion protection for critical backend resources.
+
+## ECS Fargate Configuration
+
+| Configuration | Value |
+|---|---|
+| Launch type | Fargate |
+| Operating system | Linux |
+| CPU architecture | X86_64 |
+| CPU allocation | 0.25 vCPU |
+| Memory allocation | 512 MiB |
+| Desired task count | 1 |
+| Container image version | v8 |
+| Container port | 5000 |
+| Network mode | awsvpc |
+| Public IP assignment | Disabled |
+| Deployment circuit breaker | Enabled |
+| Automatic rollback | Enabled |
+| Application log retention | 7 days |
 
 ## Security Implementation
 
-- Multi-stage Docker builds
-- Non-root container execution
-- Minimal Alpine-based runtime image
-- Restricted outbound network connectivity
-- Private AWS service connectivity
-- Terraform state encryption using AWS KMS
-- S3 public access blocking
-- Container vulnerability and secret scanning
-- Infrastructure misconfiguration scanning
-- Sensitive Terraform configuration excluded from Git
+### Container Security
+
+- Multi-stage Docker builds.
+- Non-root container execution.
+- Minimal Alpine-based runtime image.
+- Removal of unnecessary runtime package management tools.
+- Container vulnerability and secret scanning.
+- Immutable ECR image tags.
+
+### Network Security
+
+- ECS tasks deployed in private subnets.
+- Public IP assignment disabled.
+- Restricted ALB access using a configurable IPv4 /32 CIDR.
+- ECS inbound traffic restricted to the ALB security group.
+- Restricted ECS outbound connectivity.
+- Private AWS service connectivity through VPC endpoints.
+- VPC Flow Logs for network traffic visibility.
+
+### IAM Security
+
+- Separate ECS execution and application task roles.
+- Repository-scoped ECR image retrieval permissions.
+- Log-group-scoped CloudWatch logging permissions.
+- No application task permissions granted until required.
+
+### Infrastructure Security
+
+- Terraform state encryption using AWS KMS.
+- S3 public access blocking.
+- Infrastructure misconfiguration scanning.
+- Sensitive Terraform configuration excluded from Git.
+- Terraform state files, saved plans, local configuration, and diagnostic logs excluded from version control.
 
 ## CI Pipeline
 
 GitHub Actions automatically performs:
 
-1. Repository checkout
-2. Python environment configuration
-3. Dependency installation
-4. Seven automated Pytest tests
-5. Docker image build
-6. Trivy vulnerability and secret scanning
+1. Repository checkout.
+2. Python environment configuration.
+3. Dependency installation.
+4. Seven automated Pytest tests.
+5. Docker image build.
+6. Trivy vulnerability and secret scanning.
 
 The security job runs after successful application testing.
-Detected HIGH or CRITICAL vulnerabilities fail the security
-job.
 
-Terraform validation and infrastructure security scanning
-are currently performed locally.
+Detected HIGH or CRITICAL container vulnerabilities fail the security job.
 
-## Terraform Validation
+Terraform validation and infrastructure security scanning are currently performed locally.
 
-Infrastructure validation commands:
+Container image publication and ECS deployment are currently performed manually. Automated continuous deployment using GitHub OIDC is planned.
 
-```bash
-terraform -chdir=terraform fmt -recursive -check
-terraform -chdir=terraform validate
-terraform -chdir=terraform plan -var="enable_nat_gateway=true"
-```
+## NAT-Free Architecture and Cost Optimization
 
-Infrastructure security scanning:
+The initial architecture included a NAT Gateway to support private subnet outbound connectivity.
 
-```bash
-trivy config terraform/
-```
+After implementing and validating the required VPC endpoints, the NAT Gateway was removed.
 
-## Terraform Remote State
+The following resources were removed:
 
-The project uses an S3 backend with KMS encryption,
-versioning, and native state locking.
+- NAT Gateway.
+- Associated Elastic IP address.
+- Private subnet default route to the NAT Gateway.
 
-The backend infrastructure must be provisioned before
-initializing the main infrastructure.
+A new ECS deployment was initiated after NAT Gateway removal to validate that newly launched tasks could operate without NAT connectivity.
+
+### Validation Results
+
+- New ECS task successfully launched.
+- Container image successfully retrieved from Amazon ECR.
+- ECS deployment reached a completed state.
+- ALB target reported healthy.
+- Application health endpoint returned HTTP 200.
+- Baggage retrieval endpoint returned HTTP 200.
+- Application logs successfully delivered to CloudWatch.
+- Terraform plan reported no infrastructure changes.
+
+VPC Flow Logs collected before NAT Gateway removal also demonstrated connectivity consistent with ECR API, ECR Docker, S3 image layer downloads, CloudWatch Logs, and ALB application traffic.
+
+### Cost Optimization Measures
+
+- Removal of unnecessary NAT Gateway infrastructure.
+- Elimination of associated NAT Gateway hourly and processing charges.
+- Removal of the associated Elastic IP address.
+- Small Fargate CPU and memory allocation for development workloads.
+- Seven-day application and network log retention.
+- ECR image lifecycle management.
+- Reduced container image size.
+- Single-AZ interface endpoint placement for development cost control.
+
+The architecture still incurs charges for resources including Fargate, the Application Load Balancer, interface endpoints, CloudWatch, ECR, S3, and KMS.
+
+Actual cost savings depend on usage, regional pricing, data transfer, and endpoint charges. Billing-based savings have not yet been measured.
+
+## Terraform Configuration
+
+The project uses Terraform to provision and manage AWS infrastructure.
+
+### Remote Backend Initialization
+
+The backend infrastructure must be provisioned before initializing the main infrastructure.
 
 Copy the backend configuration template:
 
-```bash
-cp terraform/backend.hcl.example terraform/backend.hcl
-```
+    cp terraform/backend.hcl.example terraform/backend.hcl
 
-Replace the placeholders with your own S3 bucket name
-and KMS key ARN.
+Replace the placeholders with your own S3 bucket name and KMS key ARN.
 
 Initialize Terraform:
 
-```bash
-terraform -chdir=terraform init -backend-config=backend.hcl
-```
+    terraform -chdir=terraform init -backend-config=backend.hcl
 
 The local backend configuration must not be committed.
 
+### Development Variables
+
+Create a local terraform/dev.auto.tfvars file containing:
+
+    environment        = "dev"
+    enable_nat_gateway = false
+    allowed_alb_cidr   = "203.0.113.10/32"
+
+Replace the example IP address with your trusted public IPv4 address.
+
+The development variable file must not be committed.
+
+### Infrastructure Validation
+
+    terraform -chdir=terraform fmt -recursive -check
+    terraform -chdir=terraform validate
+    terraform -chdir=terraform plan
+
+Review all proposed infrastructure changes before applying them.
+
+### Infrastructure Security Scanning
+
+    trivy config \
+      --severity HIGH,CRITICAL \
+      --exit-code 1 \
+      --tf-vars terraform/dev.auto.tfvars \
+      --skip-files "**/*.tfplan" \
+      --skip-dirs "**/.terraform" \
+      terraform/
+
+## Application Verification
+
+Retrieve the application endpoint:
+
+    terraform -chdir=terraform output -raw application_url
+
+Validate application health:
+
+    curl -i "$(terraform -chdir=terraform output -raw health_check_url)"
+
+Validate baggage retrieval:
+
+    curl -i "$(terraform -chdir=terraform output -raw application_url)/bags/BAG-10045"
+
+Expected HTTP response status: 200 OK.
+
+These requests require access from the trusted IP address configured in the ALB security group.
+
 ## Engineering Results
 
-- Seven automated application tests passed.
-- Nine local API validation checks passed.
-- Container disk size reduced from approximately
-  247 MB to 102 MB.
-- Zero HIGH or CRITICAL vulnerabilities detected in
-  the validated v8 container image.
-- Zero misconfigurations detected in the final
-  Terraform source security scan.
-- GitHub Actions workflow completed successfully
-  following infrastructure publication.
+| Engineering Metric | Result |
+|---|---|
+| Automated application tests | 7 passed |
+| Local API validation checks | 9 passed |
+| Initial hardened container disk size | Approximately 247 MB |
+| Optimized container disk size | Approximately 102 MB |
+| Container disk size reduction | Approximately 58.7% |
+| Validated v8 HIGH vulnerabilities | 0 |
+| Validated v8 CRITICAL vulnerabilities | 0 |
+| ECS deployment | Completed |
+| ECS desired tasks | 1 |
+| ECS running tasks | 1 |
+| ECS pending tasks | 0 |
+| ALB target health | Healthy |
+| Application health endpoint | HTTP 200 |
+| Baggage retrieval endpoint | HTTP 200 |
+| NAT-free task deployment | Verified |
+| CloudWatch log delivery | Verified |
+| Post-deployment Terraform plan | No changes |
 
-Scan results reflect the versions and vulnerability
-databases available at the time of validation.
+Security and deployment results reflect the environment, software versions, and vulnerability databases available at the time of validation.
+
+## Infrastructure Security Assessment
+
+The Terraform security assessment conducted on December 12, 2026 reported:
+
+| Finding | Severity | Status |
+|---|---|---|
+| AWS-0053: Internet-facing ALB | HIGH | Documented development exception |
+| AWS-0054: Unencrypted HTTP listener | CRITICAL | Documented temporary exception |
+
+No additional HIGH or CRITICAL findings were reported.
+
+The security scan returned exit code 1 because the two findings remain unresolved.
+
+The bootstrap module also generated a missing-variable warning concerning state_bucket_name, limiting the completeness of its assessment.
+
+The findings have not been suppressed.
+
+See [Security Exceptions](docs/security-exceptions.md) for justification, compensating controls, residual risks, and remediation plans.
+
+## Troubleshooting and Engineering Experience
+
+This project demonstrates practical experience in:
+
+- Terraform infrastructure provisioning and change management.
+- Remote state encryption and state locking.
+- Docker image optimization and vulnerability remediation.
+- ECR authentication and container image publication.
+- ECS task definitions and service deployment.
+- ALB target group health checks.
+- IAM execution and application task role separation.
+- Security group troubleshooting.
+- Private VPC endpoint connectivity.
+- VPC Flow Logs analysis.
+- NAT Gateway dependency removal.
+- ECS deployment verification.
+- CloudWatch application log analysis.
+- Infrastructure cost optimization.
+- Git version control and security-conscious documentation.
 
 ## Project Roadmap
 
-- [x] Flask API implementation
-- [x] Docker containerization
-- [x] GitHub Actions CI
-- [x] Container security hardening
-- [x] AWS networking and Terraform
-- [x] Amazon ECR and infrastructure security
-- [ ] Amazon ECS Fargate and Application Load Balancer
-- [ ] Amazon DynamoDB integration
-- [ ] Automated CD pipeline using GitHub OIDC
-- [ ] Application monitoring and alerting
-- [ ] End-to-end deployment validation
+- [x] Phase 1 — Flask API implementation
+- [x] Phase 2 — Docker containerization
+- [x] Phase 3 — GitHub Actions CI
+- [x] Phase 4 — Container security hardening
+- [x] Phase 5 — AWS networking and Terraform
+- [x] Phase 6 — Amazon ECR and infrastructure security
+- [x] Phase 7 — ECS Fargate, ALB, and NAT-free connectivity
+- [ ] Phase 8 — Amazon DynamoDB integration
+- [ ] Phase 9 — Automated CD pipeline using GitHub OIDC
+- [ ] Phase 10 — CloudWatch monitoring and alerting
+- [ ] Phase 11 — Lambda, DynamoDB Streams, and SNS
+- [ ] Phase 12 — Amazon SQS integration
+- [ ] Phase 13 — Amazon API Gateway
+- [ ] Phase 14 — End-to-end validation and final documentation
 
 ## Current Limitations
 
-- Application data is currently stored in memory.
-- ECS deployment and application persistence are pending.
-- Private endpoint connectivity must be validated
-  with running ECS tasks.
-- NAT Gateway and interface endpoints currently
-  introduce single-AZ dependencies.
-- Production HTTPS configuration is pending.
+- Application data is stored in memory and does not persist across container replacements.
+- The application uses synthetic baggage data.
+- The Flask development server must be replaced before production deployment.
+- HTTPS and application authentication are pending.
+- A single ECS task does not provide application-level high availability.
+- Interface endpoints are deployed in one Availability Zone.
+- NAT-free task startup has been verified in one Availability Zone; independent startup validation in the second Availability Zone remains pending.
+- ECS autoscaling is not yet configured.
+- Container Insights is disabled for development cost control.
+- Automated continuous deployment is pending.
+- Production-grade IAM trust policy restrictions and endpoint policies require further review.
+- Actual infrastructure cost savings have not yet been measured.
 - AWS infrastructure resources may incur ongoing charges.
 
 ## Project Status
 
 In active development.
 
-This project demonstrates hands-on AWS cloud engineering,
-infrastructure automation, DevOps, security remediation,
-and technical troubleshooting.
+The ECS Fargate deployment and NAT-free private connectivity have been successfully implemented and validated.
+
+The current environment is intended for controlled development and educational demonstrations, not production workloads.
+
+The next implementation phase is Amazon DynamoDB integration for persistent baggage storage.
+
+This project demonstrates hands-on AWS cloud engineering, infrastructure automation, DevOps, container orchestration, security remediation, cost optimization, and technical troubleshooting.

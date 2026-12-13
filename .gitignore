@@ -39,6 +39,10 @@ backend.hcl
 # Local AWS configuration
 .aws/
 
+# AWS diagnostic and application logs
+ecs-flow-logs.txt
+*.log
+
 # Editor and operating system files
 .vscode/
 .DS_Store
