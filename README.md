@@ -28,6 +28,9 @@ The primary focus is implementing a secure, scalable cloud architecture using mo
 | Amazon CloudWatch | Application and network logging |
 | Python Flask | Baggage tracking API |
 | Pytest | Automated application testing |
+| Amazon DynamoDB | Persistent NoSQL data storage |
+| Boto3 | Python AWS SDK |
+| Moto | Mock AWS services for unit testing |
 
 ## Cloud Architecture
 
@@ -39,7 +42,7 @@ ECS tasks communicate with supported AWS services through VPC endpoints without 
 
 ### Application Traffic Flow
 
-Trusted Developer → Application Load Balancer → Private ECS Fargate Task
+Trusted Developer → Application Load Balancer → Private ECS Fargate Task → DynamoDB Gateway Endpoint → DynamoDB
 
 ### AWS Service Connectivity
 
@@ -47,7 +50,7 @@ Trusted Developer → Application Load Balancer → Private ECS Fargate Task
 - ECR Docker endpoint: Container registry communication.
 - S3 gateway endpoint: Container image layer downloads.
 - CloudWatch Logs endpoint: Application log delivery.
-- DynamoDB gateway endpoint: Prepared for future database integration.
+- DynamoDB gateway endpoint: Private connectivity for persistent baggage storage.
 
 ## Implemented Infrastructure
 
@@ -98,6 +101,105 @@ Trusted Developer → Application Load Balancer → Private ECS Fargate Task
 - Native Terraform state locking.
 - Deletion protection for critical backend resources.
 
+
+## Amazon DynamoDB Integration
+
+### Database Configuration
+
+| Configuration | Value |
+|---|---|
+| Table name | skytrack-dev-baggage |
+| Partition key | bag_tag |
+| Partition key type | String |
+| Billing mode | PAY_PER_REQUEST |
+| Server-side encryption | Enabled |
+| Point-in-time recovery | Enabled |
+| Deletion protection | Enabled |
+| Application access | ECS task role |
+| Network connectivity | DynamoDB gateway endpoint |
+
+The Flask application uses Boto3 to access DynamoDB through
+private AWS network connectivity.
+
+The ECS task role grants only the required database operations
+against the SkyTrack baggage table.
+
+### Application API Operations
+
+| Method | Endpoint | DynamoDB operation | Validated response |
+|---|---|---|---|
+| POST | /bags | PutItem | HTTP 201 |
+| GET | /bags/{bag_tag} | GetItem | HTTP 200 |
+| PUT | /bags/{bag_tag}/status | UpdateItem | HTTP 200 |
+| GET | /bags | Scan | HTTP 200 |
+
+Application tests use Moto to simulate DynamoDB without
+requiring live AWS infrastructure.
+
+Seven automated application tests passed locally.
+
+### Container Security Remediation
+
+The v9 image reported four HIGH and one MEDIUM findings
+during ECR scanning.
+
+The image was rebuilt as v10 using updated Alpine packages.
+
+| Security metric | v9 | v10 |
+|---|---|---|
+| ECR HIGH findings | 4 | 0 |
+| ECR MEDIUM findings | 1 | 0 |
+| Total reported ECR findings | 5 | 0 |
+
+Trivy reported no HIGH or CRITICAL vulnerabilities in v10,
+and a separate image secret scan reported no detected secrets.
+
+These results reflect the scanner coverage and vulnerability
+databases available at the time of testing. They do not
+guarantee that the image is vulnerability-free.
+
+### Data Persistence Validation
+
+A synthetic baggage record was registered and updated
+through the deployed application.
+
+An ECS forced redeployment replaced the original task
+with a new task in a different Availability Zone.
+
+| Validation | Result |
+|---|---|
+| Original baggage record | BAG-30001 |
+| Flight | DL2026 |
+| Route | ATL to PVD |
+| Status before replacement | Loaded |
+| Status after replacement | Loaded |
+| Original history entries | 2 |
+| Retrieved history entries | 2 |
+| Original timestamps | Preserved |
+| ECS task replacement | Verified |
+| Container image digest | Matched published v10 |
+| Replacement ALB target | Healthy |
+| Observed test-record data loss | None |
+| Independent DynamoDB verification | Passed |
+
+The persistence test demonstrates separation of the
+application compute layer from persistent database storage.
+
+### Post-Deployment Validation
+
+- All four live DynamoDB operations passed.
+- Independent DynamoDB GetItem verification passed.
+- NAT-free task startup verified in both Availability Zones.
+- ECS replacement task image digest verified.
+- ALB target health verified.
+- Original baggage status and timestamps preserved.
+- CloudWatch log sample contained 20 successful HTTP requests.
+- Terraform plan reported no infrastructure changes.
+- Local filesystem secret scan returned exit code 0.
+
+The validation demonstrates successful development testing,
+not guaranteed zero downtime or production readiness.
+
 ## ECS Fargate Configuration
 
 | Configuration | Value |
@@ -108,7 +210,7 @@ Trusted Developer → Application Load Balancer → Private ECS Fargate Task
 | CPU allocation | 0.25 vCPU |
 | Memory allocation | 512 MiB |
 | Desired task count | 1 |
-| Container image version | v8 |
+| Container image version | v10 |
 | Container port | 5000 |
 | Network mode | awsvpc |
 | Public IP assignment | Disabled |
@@ -142,7 +244,7 @@ Trusted Developer → Application Load Balancer → Private ECS Fargate Task
 - Separate ECS execution and application task roles.
 - Repository-scoped ECR image retrieval permissions.
 - Log-group-scoped CloudWatch logging permissions.
-- No application task permissions granted until required.
+- Table-scoped application task permissions for DynamoDB GetItem, PutItem, UpdateItem, and Scan.
 
 ### Infrastructure Security
 
@@ -275,7 +377,7 @@ Validate application health:
 
 Validate baggage retrieval:
 
-    curl -i "$(terraform -chdir=terraform output -raw application_url)/bags/BAG-10045"
+    curl -i "$(terraform -chdir=terraform output -raw application_url)/bags/BAG-30001"
 
 Expected HTTP response status: 200 OK.
 
@@ -288,8 +390,9 @@ These requests require access from the trusted IP address configured in the ALB 
 | Automated application tests | 7 passed |
 | Local API validation checks | 9 passed |
 | Initial hardened container disk size | Approximately 247 MB |
-| Optimized container disk size | Approximately 102 MB |
-| Container disk size reduction | Approximately 58.7% |
+| Optimized v8 container disk size | Approximately 102 MB |
+| Current v10 container disk size | Approximately 153 MB |
+| Historical v5-to-v8 disk size reduction | Approximately 58.7% |
 | Validated v8 HIGH vulnerabilities | 0 |
 | Validated v8 CRITICAL vulnerabilities | 0 |
 | ECS deployment | Completed |
@@ -299,7 +402,7 @@ These requests require access from the trusted IP address configured in the ALB 
 | ALB target health | Healthy |
 | Application health endpoint | HTTP 200 |
 | Baggage retrieval endpoint | HTTP 200 |
-| NAT-free task deployment | Verified |
+| NAT-free task deployment | Verified in both Availability Zones |
 | CloudWatch log delivery | Verified |
 | Post-deployment Terraform plan | No changes |
 
@@ -363,13 +466,13 @@ This project demonstrates practical experience in:
 
 ## Current Limitations
 
-- Application data is stored in memory and does not persist across container replacements.
+- DynamoDB Scan is used for demonstration purposes; production access patterns require further index and query optimization.
 - The application uses synthetic baggage data.
 - The Flask development server must be replaced before production deployment.
 - HTTPS and application authentication are pending.
 - A single ECS task does not provide application-level high availability.
 - Interface endpoints are deployed in one Availability Zone.
-- NAT-free task startup has been verified in one Availability Zone; independent startup validation in the second Availability Zone remains pending.
+- NAT-free task startup has been verified in both Availability Zones, but interface endpoints remain deployed in one Availability Zone.
 - ECS autoscaling is not yet configured.
 - Container Insights is disabled for development cost control.
 - Automated continuous deployment is pending.
@@ -385,6 +488,6 @@ The ECS Fargate deployment and NAT-free private connectivity have been successfu
 
 The current environment is intended for controlled development and educational demonstrations, not production workloads.
 
-The next implementation phase is Amazon DynamoDB integration for persistent baggage storage.
+Amazon DynamoDB integration and live persistence testing have been successfully validated. Phase 8 finalization is pending CI verification. The next implementation phase is automated continuous deployment using GitHub OIDC.
 
 This project demonstrates hands-on AWS cloud engineering, infrastructure automation, DevOps, container orchestration, security remediation, cost optimization, and technical troubleshooting.

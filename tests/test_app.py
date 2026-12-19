@@ -1,23 +1,68 @@
 
+import boto3
 import pytest
-from copy import deepcopy
-from app import app, bags
+
+from moto import mock_aws
+from app import app, utc_timestamp
 
 
 # ==========================================
-# PYTEST FIXTURE: TEST CLIENT AND DATA RESET
+# MOCK DYNAMODB TEST ENVIRONMENT
 # ==========================================
 
 @pytest.fixture
-def client():
-    original_bags = deepcopy(bags)
+def client(monkeypatch):
+    monkeypatch.setenv("AWS_REGION", "us-east-1")
+    monkeypatch.setenv(
+        "DYNAMODB_TABLE",
+        "skytrack-test-baggage"
+    )
 
-    try:
+    with mock_aws():
+        dynamodb = boto3.resource(
+            "dynamodb",
+            region_name="us-east-1"
+        )
+
+        table = dynamodb.create_table(
+            TableName="skytrack-test-baggage",
+            KeySchema=[
+                {
+                    "AttributeName": "bag_tag",
+                    "KeyType": "HASH"
+                }
+            ],
+            AttributeDefinitions=[
+                {
+                    "AttributeName": "bag_tag",
+                    "AttributeType": "S"
+                }
+            ],
+            BillingMode="PAY_PER_REQUEST"
+        )
+
+        table.put_item(
+            Item={
+                "bag_tag": "BAG-10045",
+                "flight": "DL1254",
+                "origin": "ATL",
+                "destination": "JFK",
+                "status": "Loaded",
+                "history": [
+                    {
+                        "status": "Checked In",
+                        "timestamp": utc_timestamp()
+                    },
+                    {
+                        "status": "Loaded",
+                        "timestamp": utc_timestamp()
+                    }
+                ]
+            }
+        )
+
         with app.test_client() as test_client:
             yield test_client
-    finally:
-        bags.clear()
-        bags.update(original_bags)
 
 
 # ==========================================
@@ -82,6 +127,12 @@ def test_register_new_bag(client):
     assert data["bag"]["bag_tag"] == "BAG-20001"
     assert data["bag"]["status"] == "Checked In"
 
+    # Verify the registered record can be retrieved.
+    tracked = client.get("/bags/BAG-20001")
+
+    assert tracked.status_code == 200
+    assert tracked.get_json()["current_status"] == "Checked In"
+
 
 # ==========================================
 # TEST 5: REJECT DUPLICATE BAG
@@ -119,6 +170,13 @@ def test_update_bag_status(client):
     assert data["current_status"] == "Arrived"
     assert data["history"][-1]["status"] == "Arrived"
 
+    # Verify the updated status was stored.
+    tracked = client.get("/bags/BAG-10045")
+
+    assert tracked.status_code == 200
+    assert tracked.get_json()["current_status"] == "Arrived"
+    assert len(tracked.get_json()["history"]) == 3
+
 
 # ==========================================
 # TEST 7: REJECT INVALID BAG STATUS
@@ -134,3 +192,9 @@ def test_invalid_bag_status(client):
 
     data = response.get_json()
     assert data["error"] == "Invalid baggage status"
+
+    # Verify invalid updates do not modify stored data.
+    tracked = client.get("/bags/BAG-10045")
+
+    assert tracked.get_json()["current_status"] == "Loaded"
+    assert len(tracked.get_json()["history"]) == 2

@@ -1,48 +1,46 @@
 
+import os
+import boto3
+
 from datetime import datetime, timezone
 from flask import Flask, request, jsonify
-
-# ==========================================
-# INITIALIZE FLASK APPLICATION
-# ==========================================
+from botocore.exceptions import ClientError
 
 app = Flask(__name__)
 
+# ==========================================
+# DYNAMODB CONFIGURATION
+# ==========================================
 
-# ==========================================
-# HELPER: GENERATE UTC TIMESTAMP
-# ==========================================
+def get_table():
+    dynamodb = boto3.resource(
+        "dynamodb",
+        region_name=os.getenv("AWS_REGION", "us-east-1")
+    )
+
+    return dynamodb.Table(
+        os.getenv("DYNAMODB_TABLE", "skytrack-dev-baggage")
+    )
+
 
 def utc_timestamp():
     return datetime.now(timezone.utc).isoformat()
 
 
 # ==========================================
-# TEMPORARY BAGGAGE DATABASE
+# AWS ERROR HANDLING
 # ==========================================
 
-# We will replace this with DynamoDB later.
-# Data stored here disappears when Flask restarts.
+@app.errorhandler(ClientError)
+def handle_aws_error(error):
+    app.logger.error(
+        "DynamoDB operation failed: %s",
+        error.response["Error"]["Code"]
+    )
 
-bags = {
-    "BAG-10045": {
-        "bag_tag": "BAG-10045",
-        "flight": "DL1254",
-        "origin": "ATL",
-        "destination": "JFK",
-        "status": "Loaded",
-        "history": [
-            {
-                "status": "Checked In",
-                "timestamp": utc_timestamp()
-            },
-            {
-                "status": "Loaded",
-                "timestamp": utc_timestamp()
-            }
-        ]
-    }
-}
+    return jsonify({
+        "error": "Database operation failed"
+    }), 503
 
 
 # ==========================================
@@ -59,7 +57,7 @@ def home():
 
 
 # ==========================================
-# HEALTH CHECK ENDPOINT
+# HEALTH CHECK
 # ==========================================
 
 @app.route("/health", methods=["GET"])
@@ -77,9 +75,20 @@ def health():
 
 @app.route("/bags", methods=["GET"])
 def get_all_bags():
+    table = get_table()
+
+    response = table.scan()
+    bags = response.get("Items", [])
+
+    while "LastEvaluatedKey" in response:
+        response = table.scan(
+            ExclusiveStartKey=response["LastEvaluatedKey"]
+        )
+        bags.extend(response.get("Items", []))
+
     return jsonify({
         "total_bags": len(bags),
-        "bags": list(bags.values())
+        "bags": bags
     }), 200
 
 
@@ -111,11 +120,6 @@ def register_bag():
 
     bag_tag = data["bag_tag"].strip()
 
-    if bag_tag in bags:
-        return jsonify({
-            "error": "Bag already exists"
-        }), 409
-
     new_bag = {
         "bag_tag": bag_tag,
         "flight": data["flight"].strip(),
@@ -130,7 +134,19 @@ def register_bag():
         ]
     }
 
-    bags[bag_tag] = new_bag
+    try:
+        get_table().put_item(
+            Item=new_bag,
+            ConditionExpression="attribute_not_exists(bag_tag)"
+        )
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return jsonify({
+                "error": "Bag already exists"
+            }), 409
+
+        raise
 
     return jsonify({
         "message": "Bag registered successfully",
@@ -144,7 +160,12 @@ def register_bag():
 
 @app.route("/bags/<bag_tag>", methods=["GET"])
 def track_bag(bag_tag):
-    bag = bags.get(bag_tag)
+    response = get_table().get_item(
+        Key={"bag_tag": bag_tag},
+        ConsistentRead=True
+    )
+
+    bag = response.get("Item")
 
     if bag is None:
         return jsonify({
@@ -167,9 +188,14 @@ def track_bag(bag_tag):
 
 @app.route("/bags/<bag_tag>/status", methods=["PUT"])
 def update_bag_status(bag_tag):
-    bag = bags.get(bag_tag)
+    table = get_table()
 
-    if bag is None:
+    existing = table.get_item(
+        Key={"bag_tag": bag_tag},
+        ConsistentRead=True
+    )
+
+    if "Item" not in existing:
         return jsonify({
             "error": "Bag not found"
         }), 404
@@ -198,23 +224,52 @@ def update_bag_status(bag_tag):
             "allowed_statuses": allowed_statuses
         }), 400
 
-    bag["status"] = new_status
-
-    bag["history"].append({
+    history_entry = {
         "status": new_status,
         "timestamp": utc_timestamp()
-    })
+    }
+
+    try:
+        response = table.update_item(
+            Key={"bag_tag": bag_tag},
+            UpdateExpression=(
+                "SET #s = :status, "
+                "#h = list_append("
+                "if_not_exists(#h, :empty), :entry)"
+            ),
+            ExpressionAttributeNames={
+                "#s": "status",
+                "#h": "history"
+            },
+            ExpressionAttributeValues={
+                ":status": new_status,
+                ":entry": [history_entry],
+                ":empty": []
+            },
+            ConditionExpression="attribute_exists(bag_tag)",
+            ReturnValues="ALL_NEW"
+        )
+
+    except ClientError as error:
+        if error.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return jsonify({
+                "error": "Bag not found"
+            }), 404
+
+        raise
+
+    updated_bag = response["Attributes"]
 
     return jsonify({
         "message": "Baggage status updated",
         "bag_tag": bag_tag,
-        "current_status": new_status,
-        "history": bag["history"]
+        "current_status": updated_bag["status"],
+        "history": updated_bag["history"]
     }), 200
 
 
 # ==========================================
-# START FLASK APPLICATION
+# START APPLICATION
 # ==========================================
 
 if __name__ == "__main__":

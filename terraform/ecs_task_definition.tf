@@ -18,8 +18,15 @@ resource "aws_ecs_task_definition" "skytrack" {
   container_definitions = jsonencode([
     {
       name      = "skytrack"
-      image     = "${aws_ecr_repository.skytrack.repository_url}:v8"
+      image     = "${aws_ecr_repository.skytrack.repository_url}:v10"
       essential = true
+
+      environment = [
+        {
+          name  = "DYNAMODB_TABLE"
+          value = aws_dynamodb_table.baggage.name
+        }
+      ]
 
       portMappings = [
         {
