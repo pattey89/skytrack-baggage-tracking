@@ -13,7 +13,7 @@ The primary focus is implementing a secure, scalable cloud architecture using mo
 | AWS | Cloud infrastructure |
 | Terraform | Infrastructure as Code |
 | Docker | Application containerization |
-| GitHub Actions | Continuous integration |
+| GitHub Actions | Continuous integration and deployment |
 | Trivy | Vulnerability and security scanning |
 | Amazon ECR | Container image registry |
 | Amazon ECS | Container orchestration |
@@ -210,7 +210,8 @@ not guaranteed zero downtime or production readiness.
 | CPU allocation | 0.25 vCPU |
 | Memory allocation | 512 MiB |
 | Desired task count | 1 |
-| Container image version | v10 |
+| Terraform baseline image | v10 |
+| Automated deployment image | Immutable ECR digest |
 | Container port | 5000 |
 | Network mode | awsvpc |
 | Public IP assignment | Disabled |
@@ -246,6 +247,17 @@ not guaranteed zero downtime or production readiness.
 - Log-group-scoped CloudWatch logging permissions.
 - Table-scoped application task permissions for DynamoDB GetItem, PutItem, UpdateItem, and Scan.
 
+### CI/CD Identity Security
+
+- GitHub OIDC federation with AWS IAM.
+- Temporary AWS deployment credentials.
+- Immutable repository identifiers in the IAM trust policy.
+- Main-branch and STS audience restrictions.
+- Repository-scoped ECR permissions.
+- Service-scoped ECS deployment permissions.
+- Restricted IAM PassRole permissions.
+- No static AWS access keys required by the workflow.
+
 ### Infrastructure Security
 
 - Terraform state encryption using AWS KMS.
@@ -254,24 +266,86 @@ not guaranteed zero downtime or production readiness.
 - Sensitive Terraform configuration excluded from Git.
 - Terraform state files, saved plans, local configuration, and diagnostic logs excluded from version control.
 
-## CI Pipeline
+## Automated CI/CD Pipeline
 
-GitHub Actions automatically performs:
+GitHub Actions implements three dependent jobs.
 
-1. Repository checkout.
-2. Python environment configuration.
-3. Dependency installation.
-4. Seven automated Pytest tests.
-5. Docker image build.
-6. Trivy vulnerability and secret scanning.
+### Application Testing
 
-The security job runs after successful application testing.
+- Repository checkout.
+- Python environment configuration.
+- Dependency installation.
+- Seven automated Pytest tests.
 
-Detected HIGH or CRITICAL container vulnerabilities fail the security job.
+### Container Security
 
-Terraform validation and infrastructure security scanning are currently performed locally.
+- Docker runtime image build.
+- Trivy vulnerability and secret scanning.
+- HIGH and CRITICAL vulnerability blocking.
+- Scanned image artifact publication.
+- SHA-256 artifact integrity verification.
 
-Container image publication and ECS deployment are currently performed manually. Automated continuous deployment using GitHub OIDC is planned.
+### Continuous Deployment
+
+- Authenticate to AWS using GitHub OIDC.
+- Use temporary AWS credentials.
+- Verify and load the scanned Docker image.
+- Publish an immutable image to Amazon ECR.
+- Resolve the Linux/AMD64 image manifest digest.
+- Poll ECR vulnerability scan results.
+- Block HIGH and CRITICAL findings.
+- Register a new ECS task definition.
+- Deploy using the immutable image digest.
+- Wait for ECS service stability.
+- Verify the expected task definition and rollout state.
+
+Pull requests run testing and security checks without deployment.
+Deployment is restricted to eligible main-branch workflow runs.
+
+### ECR Scan Reliability
+
+| Configuration | Value |
+|---|---|
+| Maximum attempts | 30 |
+| Retry interval | 10 seconds |
+| Maximum cumulative retry sleep | 290 seconds |
+| Unexpected scan errors | Block deployment |
+| HIGH or CRITICAL findings | Block deployment |
+| Unverified scan results | Block deployment |
+
+AWS API execution time is additional to the retry sleep.
+
+### Infrastructure and Deployment Ownership
+
+Terraform manages AWS infrastructure.
+GitHub Actions manages application deployment revisions.
+
+Terraform lifecycle ignore_changes prevents the ECS service
+from reverting automated task definition deployments.
+
+The task definition uses skip_destroy to retain previous
+revisions during Terraform resource replacement.
+
+### Deployment Validation
+
+| Validation | Result |
+|---|---|
+| GitHub Actions workflow | Successful |
+| GitHub OIDC authentication | Passed |
+| Trivy security gate | Passed |
+| ECR security gate | Passed |
+| ECS task definition | Revision 3 |
+| ECS rollout state | COMPLETED |
+| ALB target health | Healthy |
+| Application health | HTTP 200 |
+| Existing baggage retrieval | HTTP 200 |
+| Original baggage history | Preserved |
+| Terraform plan | No changes |
+
+Automated deployment was successfully validated on December 19, 2026.
+
+Terraform validation and infrastructure security scanning
+are currently performed locally.
 
 ## NAT-Free Architecture and Cost Optimization
 
@@ -388,14 +462,19 @@ These requests require access from the trusted IP address configured in the ALB 
 | Engineering Metric | Result |
 |---|---|
 | Automated application tests | 7 passed |
-| Local API validation checks | 9 passed |
+| Historical v8 local API validation checks | 9 passed |
 | Initial hardened container disk size | Approximately 247 MB |
 | Optimized v8 container disk size | Approximately 102 MB |
-| Current v10 container disk size | Approximately 153 MB |
+| Validated v10 baseline container disk size | Approximately 153 MB |
 | Historical v5-to-v8 disk size reduction | Approximately 58.7% |
 | Validated v8 HIGH vulnerabilities | 0 |
 | Validated v8 CRITICAL vulnerabilities | 0 |
-| ECS deployment | Completed |
+| Automated ECS deployment | Completed |
+| Validated ECS task revision | 3 |
+| GitHub OIDC authentication | Verified |
+| ECR security gate | Passed |
+| ECR scan polling | Verified |
+| Automated deployment data persistence | Verified for test record |
 | ECS desired tasks | 1 |
 | ECS running tasks | 1 |
 | ECS pending tasks | 0 |
@@ -456,7 +535,7 @@ This project demonstrates practical experience in:
 - [x] Phase 5 — AWS networking and Terraform
 - [x] Phase 6 — Amazon ECR and infrastructure security
 - [x] Phase 7 — ECS Fargate, ALB, and NAT-free connectivity
-- [ ] Phase 8 — Amazon DynamoDB integration
+- [x] Phase 8 — Amazon DynamoDB integration
 - [ ] Phase 9 — Automated CD pipeline using GitHub OIDC
 - [ ] Phase 10 — CloudWatch monitoring and alerting
 - [ ] Phase 11 — Lambda, DynamoDB Streams, and SNS
@@ -471,11 +550,14 @@ This project demonstrates practical experience in:
 - The Flask development server must be replaced before production deployment.
 - HTTPS and application authentication are pending.
 - A single ECS task does not provide application-level high availability.
-- Interface endpoints are deployed in one Availability Zone.
 - NAT-free task startup has been verified in both Availability Zones, but interface endpoints remain deployed in one Availability Zone.
 - ECS autoscaling is not yet configured.
 - Container Insights is disabled for development cost control.
-- Automated continuous deployment is pending.
+- CI/CD failure-handling branches require broader testing.
+- Serialized deployments do not guarantee commit ordering.
+- OIDC trust is not restricted to one specific workflow file.
+- ECR image retention can limit older rollback availability.
+- Terraform task configuration changes require coordinated deployment.
 - Production-grade IAM trust policy restrictions and endpoint policies require further review.
 - Actual infrastructure cost savings have not yet been measured.
 - AWS infrastructure resources may incur ongoing charges.
@@ -484,10 +566,22 @@ This project demonstrates practical experience in:
 
 In active development.
 
-The ECS Fargate deployment and NAT-free private connectivity have been successfully implemented and validated.
+Amazon DynamoDB integration and persistence testing are complete.
 
-The current environment is intended for controlled development and educational demonstrations, not production workloads.
+Automated CI/CD using GitHub OIDC has been successfully
+implemented and validated through ECS revision 3.
 
-Amazon DynamoDB integration and live persistence testing have been successfully validated. Phase 8 finalization is pending CI verification. The next implementation phase is automated continuous deployment using GitHub OIDC.
+Phase 9 finalization is pending final workflow verification.
 
-This project demonstrates hands-on AWS cloud engineering, infrastructure automation, DevOps, container orchestration, security remediation, cost optimization, and technical troubleshooting.
+The next implementation phase is CloudWatch monitoring
+and alerting.
+
+SkyTrack remains a controlled development demonstration,
+not a production-ready airline baggage tracking system.
+
+See [CI/CD Troubleshooting](docs/cicd-troubleshooting.md)
+for deployment incidents and corrective actions.
+
+This project demonstrates hands-on AWS cloud engineering,
+infrastructure automation, DevOps, container orchestration,
+security remediation, cost optimization, and troubleshooting.
