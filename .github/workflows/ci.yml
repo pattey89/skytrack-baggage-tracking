@@ -190,26 +190,70 @@ jobs:
 
       - name: Check Amazon ECR scan results
         env:
-          IMAGE_TAG: ${{ steps.image.outputs.image_tag }}
+          DEPLOY_IMAGE: ${{ steps.image.outputs.image_uri }}
         run: |
           set -euo pipefail
 
+          echo "Inspecting published image manifest"
+
+          docker buildx imagetools inspect \
+            --raw "$DEPLOY_IMAGE" > image-manifest.json
+
+          MEDIA_TYPE=$(jq -er '.mediaType' image-manifest.json)
+
+          echo "Manifest type: $MEDIA_TYPE"
+
+          case "$MEDIA_TYPE" in
+            application/vnd.oci.image.index.v1+json|application/vnd.docker.distribution.manifest.list.v2+json)
+
+              SCAN_DIGEST=$(jq -er '
+                [.manifests[] |
+                  select(
+                    .platform.os == "linux" and
+                    .platform.architecture == "amd64"
+                  ) |
+                  .digest
+                ] |
+                if length == 1 then .[0]
+                else error("Expected exactly one linux/amd64 image")
+                end
+              ' image-manifest.json)
+              ;;
+
+            application/vnd.oci.image.manifest.v1+json|application/vnd.docker.distribution.manifest.v2+json)
+              SCAN_DIGEST="${DEPLOY_IMAGE##*@}"
+              ;;
+
+            *)
+              echo "Unsupported manifest type: $MEDIA_TYPE"
+              exit 1
+              ;;
+          esac
+
+          [[ "$SCAN_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+
+          echo "Resolved scan digest: $SCAN_DIGEST"
+
           aws ecr wait image-scan-complete \
             --repository-name "$ECR_REPOSITORY" \
-            --image-id imageTag="$IMAGE_TAG"
+            --image-id imageDigest="$SCAN_DIGEST"
 
           aws ecr describe-image-scan-findings \
             --repository-name "$ECR_REPOSITORY" \
-            --image-id imageTag="$IMAGE_TAG" \
+            --image-id imageDigest="$SCAN_DIGEST" \
             --output json > ecr-scan.json
 
           jq '.imageScanFindings.findingSeverityCounts' ecr-scan.json
 
-          jq -e '
+          jq -e --arg DIGEST "$SCAN_DIGEST" '
+            .imageId.imageDigest == $DIGEST and
             .imageScanStatus.status == "COMPLETE" and
+            (.imageScanFindings | type == "object") and
             ((.imageScanFindings.findingSeverityCounts.CRITICAL // 0) == 0) and
             ((.imageScanFindings.findingSeverityCounts.HIGH // 0) == 0)
           ' ecr-scan.json
+
+          echo "Amazon ECR security gate: PASSED"
 
       - name: Prepare new ECS task definition
         env:
