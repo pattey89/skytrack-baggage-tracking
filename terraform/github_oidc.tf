@@ -35,7 +35,7 @@ data "aws_iam_policy_document" "github_assume_role" {
       variable = "token.actions.githubusercontent.com:sub"
 
       values = [
-        "repo:pattey89/skytrack-baggage-tracking:ref:refs/heads/main"
+        "repo:pattey89@149340338/skytrack-baggage-tracking@1458368646:ref:refs/heads/main"
       ]
     }
   }
