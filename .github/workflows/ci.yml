@@ -234,14 +234,60 @@ jobs:
 
           echo "Resolved scan digest: $SCAN_DIGEST"
 
-          aws ecr wait image-scan-complete \
-            --repository-name "$ECR_REPOSITORY" \
-            --image-id imageDigest="$SCAN_DIGEST"
+          MAX_ATTEMPTS=30
+          RETRY_DELAY=10
+          SCAN_COMPLETE=false
 
-          aws ecr describe-image-scan-findings \
-            --repository-name "$ECR_REPOSITORY" \
-            --image-id imageDigest="$SCAN_DIGEST" \
-            --output json > ecr-scan.json
+          for ((ATTEMPT=1; ATTEMPT<=MAX_ATTEMPTS; ATTEMPT++)); do
+
+            echo "ECR scan check: $ATTEMPT/$MAX_ATTEMPTS"
+
+            if aws ecr describe-image-scan-findings \
+              --repository-name "$ECR_REPOSITORY" \
+              --image-id imageDigest="$SCAN_DIGEST" \
+              --output json > ecr-scan.json 2> ecr-scan-error.log; then
+
+              SCAN_STATUS=$(jq -er '.imageScanStatus.status' ecr-scan.json)
+
+              echo "ECR scan status: $SCAN_STATUS"
+
+              case "$SCAN_STATUS" in
+                COMPLETE)
+                  SCAN_COMPLETE=true
+                  break
+                  ;;
+
+                IN_PROGRESS|PENDING)
+                  echo "Waiting for scan completion"
+                  ;;
+
+                *)
+                  echo "Unexpected ECR scan status: $SCAN_STATUS"
+                  exit 1
+                  ;;
+              esac
+
+            else
+
+              if grep -q "ScanNotFoundException" ecr-scan-error.log; then
+                echo "ECR scan not initialized yet"
+              else
+                cat ecr-scan-error.log >&2
+                exit 1
+              fi
+
+            fi
+
+            if [[ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]]; then
+              sleep "$RETRY_DELAY"
+            fi
+
+          done
+
+          if [[ "$SCAN_COMPLETE" != "true" ]]; then
+            echo "ECR scan did not complete within the retry window"
+            exit 1
+          fi
 
           jq '.imageScanFindings.findingSeverityCounts' ecr-scan.json
 
