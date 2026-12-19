@@ -4,6 +4,8 @@ resource "aws_ecs_task_definition" "skytrack" {
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
 
+  skip_destroy = true
+
   cpu    = "256"
   memory = "512"
 

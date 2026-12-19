@@ -1,5 +1,5 @@
 
-name: SkyTrack CI Pipeline
+name: SkyTrack CI/CD Pipeline
 
 on:
   push:
@@ -57,3 +57,239 @@ jobs:
           exit-code: "1"
           ignore-unfixed: false
           severity: HIGH,CRITICAL
+
+      - name: Save scanned Docker image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          docker save skytrack:ci -o skytrack-image.tar
+          sha256sum skytrack-image.tar > skytrack-image.sha256
+
+      - name: Upload scanned Docker image
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: skytrack-scanned-image
+          path: |
+            skytrack-image.tar
+            skytrack-image.sha256
+          retention-days: 1
+          compression-level: 0
+          overwrite: true
+
+  deploy:
+    name: Deploy to AWS ECS
+    needs: security
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      id-token: write
+
+    concurrency:
+      group: skytrack-dev-deployment
+      cancel-in-progress: false
+
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+
+    steps:
+      - name: Download scanned Docker image
+        uses: actions/download-artifact@v4
+        with:
+          name: skytrack-scanned-image
+
+      - name: Verify and load Docker image
+        run: |
+          sha256sum -c skytrack-image.sha256
+          docker load -i skytrack-image.tar
+          docker image inspect skytrack:ci
+
+      - name: Authenticate to AWS using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: SkyTrack-${{ github.run_id }}
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Authenticate to Amazon ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Publish immutable Docker image
+        id: image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          set -euo pipefail
+
+          IMAGE_TAG="sha-${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_TAG}"
+
+          docker tag skytrack:ci "$IMAGE_URI"
+          docker push "$IMAGE_URI"
+
+          IMAGE_DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text)
+
+          [[ "$IMAGE_DIGEST" == sha256:* ]]
+
+          DEPLOY_IMAGE="${ECR_REGISTRY}/${ECR_REPOSITORY}@${IMAGE_DIGEST}"
+
+          echo "image_uri=$DEPLOY_IMAGE" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+
+          echo "Published image: $IMAGE_URI"
+          echo "Deployment image: $DEPLOY_IMAGE"
+
+      - name: Check Amazon ECR scan results
+        env:
+          IMAGE_TAG: ${{ steps.image.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+
+          aws ecr wait image-scan-complete \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-id imageTag="$IMAGE_TAG"
+
+          aws ecr describe-image-scan-findings \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-id imageTag="$IMAGE_TAG" \
+            --output json > ecr-scan.json
+
+          jq '.imageScanFindings.findingSeverityCounts' ecr-scan.json
+
+          jq -e '
+            .imageScanStatus.status == "COMPLETE" and
+            ((.imageScanFindings.findingSeverityCounts.CRITICAL // 0) == 0) and
+            ((.imageScanFindings.findingSeverityCounts.HIGH // 0) == 0)
+          ' ecr-scan.json
+
+      - name: Prepare new ECS task definition
+        env:
+          DEPLOY_IMAGE: ${{ steps.image.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+
+          CURRENT_TASK=$(aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --query 'services[0].taskDefinition' \
+            --output text)
+
+          aws ecs describe-task-definition \
+            --task-definition "$CURRENT_TASK" \
+            --query taskDefinition \
+            --output json > current-task-definition.json
+
+          jq -e '
+            [.containerDefinitions[] | select(.name == "skytrack")]
+            | length == 1
+          ' current-task-definition.json
+
+          jq --arg IMAGE "$DEPLOY_IMAGE" '
+            del(
+              .taskDefinitionArn,
+              .revision,
+              .status,
+              .requiresAttributes,
+              .compatibilities,
+              .registeredAt,
+              .registeredBy,
+              .deregisteredAt
+            )
+            | .containerDefinitions |= map(
+                if .name == "skytrack"
+                then .image = $IMAGE
+                else .
+                end
+              )
+          ' current-task-definition.json > new-task-definition.json
+
+      - name: Register new ECS task definition
+        id: task
+        run: |
+          set -euo pipefail
+
+          TASK_ARN=$(aws ecs register-task-definition \
+            --cli-input-json file://new-task-definition.json \
+            --query 'taskDefinition.taskDefinitionArn' \
+            --output text)
+
+          echo "task_arn=$TASK_ARN" >> "$GITHUB_OUTPUT"
+          echo "Registered task definition: $TASK_ARN"
+
+      - name: Deploy new revision to ECS
+        env:
+          TASK_ARN: ${{ steps.task.outputs.task_arn }}
+        run: |
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --task-definition "$TASK_ARN" \
+            --query 'service.{Service:serviceName,TaskDefinition:taskDefinition}' \
+            --output json
+
+      - name: Wait for ECS service stability
+        run: |
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE"
+
+      - name: Verify successful deployment
+        env:
+          EXPECTED_TASK: ${{ steps.task.outputs.task_arn }}
+          EXPECTED_IMAGE: ${{ steps.image.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+
+          aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --output json > service-status.json
+
+          jq -e --arg TASK "$EXPECTED_TASK" '
+            .services[0] |
+            .status == "ACTIVE" and
+            .taskDefinition == $TASK and
+            .desiredCount > 0 and
+            .runningCount == .desiredCount and
+            .pendingCount == 0 and
+            (.deployments | length == 1) and
+            .deployments[0].status == "PRIMARY" and
+            .deployments[0].taskDefinition == $TASK and
+            .deployments[0].rolloutState == "COMPLETED"
+          ' service-status.json
+
+          aws ecs describe-task-definition \
+            --task-definition "$EXPECTED_TASK" \
+            --query taskDefinition \
+            --output json > deployed-task.json
+
+          jq -e --arg IMAGE "$EXPECTED_IMAGE" '
+            [.containerDefinitions[]
+              | select(.name == "skytrack" and .image == $IMAGE)]
+            | length == 1
+          ' deployed-task.json
+
+          echo "SkyTrack deployment verified successfully."
+
+          {
+            echo "## SkyTrack Deployment Successful"
+            echo ""
+            echo "- Cluster: $ECS_CLUSTER"
+            echo "- Service: $ECS_SERVICE"
+            echo "- Task definition: $EXPECTED_TASK"
+            echo "- Image: $EXPECTED_IMAGE"
+            echo "- Rollout state: COMPLETED"
+          } >> "$GITHUB_STEP_SUMMARY"

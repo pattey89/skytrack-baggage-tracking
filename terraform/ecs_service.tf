@@ -42,6 +42,10 @@ resource "aws_ecs_service" "skytrack" {
     aws_iam_role_policy.ecs_execution
   ]
 
+  lifecycle {
+    ignore_changes = [task_definition]
+  }
+
   tags = {
     Name = "${var.project_name}-${var.environment}-service"
   }
