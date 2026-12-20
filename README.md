@@ -1,3 +1,4 @@
+
 # SkyTrack — AWS Cloud & DevOps Project
 
 ## Project Overview
@@ -25,7 +26,7 @@ The primary focus is implementing a secure, scalable cloud architecture using mo
 | AWS IAM | Identity and access management |
 | AWS KMS | Encryption key management |
 | Amazon S3 | Terraform remote state |
-| Amazon CloudWatch | Application and network logging |
+| Amazon CloudWatch | Logs, metrics, alarms and operational dashboards |
 | Python Flask | Baggage tracking API |
 | Pytest | Automated application testing |
 | Amazon DynamoDB | Persistent NoSQL data storage |
@@ -100,7 +101,6 @@ Trusted Developer → Application Load Balancer → Private ECS Fargate Task →
 - S3 public access blocking.
 - Native Terraform state locking.
 - Deletion protection for critical backend resources.
-
 
 ## Amazon DynamoDB Integration
 
@@ -490,6 +490,227 @@ Expected HTTP response status: 200 OK.
 
 These requests require access from the trusted IP address configured in the ALB security group.
 
+## Operational Monitoring and Observability
+
+SkyTrack implements centralized infrastructure and application
+monitoring using Amazon CloudWatch, provisioned through Terraform.
+
+### Monitoring Architecture
+
+- Amazon ECS Fargate CPU and memory utilization monitoring.
+- Application Load Balancer target health monitoring.
+- Application Load Balancer request volume monitoring.
+- Average and p95 application target response time monitoring.
+- Application and load balancer HTTP error monitoring.
+- Amazon DynamoDB read and write capacity monitoring.
+- DynamoDB read and write throttling monitoring.
+- DynamoDB operation-specific system error monitoring.
+- DynamoDB successful request latency monitoring.
+- Centralized CloudWatch dashboard.
+- Eleven CloudWatch metric alarms.
+- CloudWatch application logs with seven-day retention.
+- Infrastructure-as-Code management of monitoring resources.
+
+### CloudWatch Alarm Configuration
+
+All alarms use a 60-second evaluation period.
+
+| Service | Metric | Statistic | Threshold | Datapoints / periods | Missing data |
+|---|---|---|---|---|---|
+| ECS | CPUUtilization | Average | >= 80% | 3/3 | missing |
+| ECS | MemoryUtilization | Average | >= 80% | 3/3 | missing |
+| ALB | HealthyHostCount | Minimum | < 1 | 2/2 | breaching |
+| ALB | TargetResponseTime | Average | >= 2 seconds | 3/3 | notBreaching |
+| ALB | HTTPCode_Target_5XX_Count | Sum | >= 5 | 1/1 | notBreaching |
+| DynamoDB | ReadThrottleEvents | Sum | >= 1 | 1/1 | notBreaching |
+| DynamoDB | WriteThrottleEvents | Sum | >= 1 | 1/1 | notBreaching |
+| DynamoDB | SystemErrors - GetItem | Sum | >= 1 | 1/1 | notBreaching |
+| DynamoDB | SystemErrors - PutItem | Sum | >= 1 | 1/1 | notBreaching |
+| DynamoDB | SystemErrors - UpdateItem | Sum | >= 1 | 1/1 | notBreaching |
+| DynamoDB | SystemErrors - Scan | Sum | >= 1 | 1/1 | notBreaching |
+
+### Centralized Monitoring Dashboard
+
+| Configuration | Value |
+|---|---|
+| Dashboard name | skytrack-dev-monitoring |
+| AWS region | us-east-1 |
+| Default monitoring window | 3 hours |
+| Metric aggregation period | 60 seconds |
+| Total widgets | 12 |
+| Text widgets | 1 |
+| Alarm status widgets | 1 |
+| Metric graphs | 10 |
+| Integrated alarms | 11 |
+| Infrastructure management | Terraform |
+
+The dashboard contains the following widgets:
+
+1. SkyTrack operational monitoring header.
+2. CloudWatch alarm status.
+3. ECS CPU utilization.
+4. ECS memory utilization.
+5. ALB target health.
+6. ALB target response time.
+7. ALB request count.
+8. ALB and application HTTP errors.
+9. DynamoDB consumed capacity.
+10. DynamoDB throttle events.
+11. DynamoDB system errors by operation.
+12. DynamoDB successful request latency.
+
+The dashboard includes average and p95 ALB response latency
+to improve visibility into slower application requests.
+
+Terraform manages the dashboard using jsonencode() and
+resource references. Operation-specific alarms are generated
+dynamically using for_each.
+
+### Monitoring Infrastructure Files
+
+| File | Purpose |
+|---|---|
+| terraform/cloudwatch.tf | CloudWatch metric alarms |
+| terraform/cloudwatch_dashboard.tf | Centralized operational dashboard |
+| terraform/ecs_logs.tf | Application log group configuration |
+
+### Monitoring Validation Results
+
+Validation performed on December 19, 2026 (EST).
+
+| Validation | Result |
+|---|---|
+| HTTP requests successful | 20/20 |
+| Observed request success rate | 100% |
+| Health check requests | 10/10 HTTP 200 |
+| Baggage lookup requests | 10/10 HTTP 200 |
+| Average health check response | 91.84 ms |
+| Average baggage lookup response | 184.11 ms |
+| Maximum observed HTTP response time | 332.29 ms |
+| ALB requests recorded at 20:38 EST | 20 |
+| DynamoDB read capacity consumed | 10 units |
+| Average DynamoDB GetItem latency | 29.72 ms |
+| Maximum DynamoDB GetItem latency | 31.78 ms |
+| CloudWatch alarms deployed | 11 |
+| CloudWatch alarms reporting OK | 11 |
+| CloudWatch alarms reporting ALARM | 0 |
+| CloudWatch alarms reporting INSUFFICIENT_DATA | 0 |
+| Dashboard widgets present | 12 |
+| ECS desired tasks | 1 |
+| ECS running tasks | 1 |
+| ECS pending tasks | 0 |
+| ECS task definition revision | 5 |
+| ECS rollout state | COMPLETED |
+| ALB healthy targets | 1 |
+| Terraform infrastructure plan | No changes |
+| Terraform exit code | 0 |
+
+### Application Performance Validation
+
+A lightweight, read-only traffic test generated:
+
+- Ten application health check requests.
+- Ten baggage lookup requests.
+- Twenty successful HTTP responses.
+- Zero observed HTTP failures.
+
+CloudWatch independently recorded twenty ALB requests and
+ten consumed DynamoDB read capacity units within the same
+one-minute aggregation interval.
+
+The matching results provide evidence that operational
+metrics are being collected from live application activity.
+
+The DynamoDB latency metric measures service-side processing,
+whereas curl response timings include network and application
+processing overhead.
+
+### Alarm State Evaluation
+
+All eleven alarms reported OK during final validation.
+
+Three alarms contained recorded non-breaching measurements
+in their state reasons:
+
+- ECS CPU utilization.
+- ECS memory utilization.
+- ALB healthy host count.
+
+Eight alarms reported OK with missing-data evaluation reasons:
+
+- ALB target response time.
+- ALB target HTTP 5XX errors.
+- DynamoDB read throttling.
+- DynamoDB write throttling.
+- DynamoDB GetItem system errors.
+- DynamoDB PutItem system errors.
+- DynamoDB UpdateItem system errors.
+- DynamoDB Scan system errors.
+
+Alarm state reasons describe recorded state transitions
+and should not be interpreted as real-time measurements.
+
+### Monitoring Verification Commands
+
+List deployed CloudWatch alarms:
+
+    aws cloudwatch describe-alarms \
+      --alarm-name-prefix skytrack-dev \
+      --region us-east-1 \
+      --output table \
+      --no-cli-pager
+
+List deployed CloudWatch dashboards:
+
+    aws cloudwatch list-dashboards \
+      --dashboard-name-prefix skytrack \
+      --region us-east-1 \
+      --output table \
+      --no-cli-pager
+
+Verify the deployed dashboard configuration:
+
+    aws cloudwatch get-dashboard \
+      --dashboard-name skytrack-dev-monitoring \
+      --region us-east-1 \
+      --no-cli-pager
+
+Verify infrastructure consistency:
+
+    terraform -chdir=terraform plan -detailed-exitcode
+
+Expected Terraform exit code: 0.
+
+### Monitoring Engineering Decisions and Limitations
+
+- Standard AWS service metrics are used to limit
+  additional monitoring costs.
+- CloudWatch alarms and dashboards may incur charges.
+- Terraform resource references avoid hardcoded
+  infrastructure identifiers in monitoring configurations.
+- DynamoDB operation-specific alarms are generated
+  dynamically using Terraform for_each.
+- Sparse error metrics use a non-breaching missing-data
+  policy to reduce unnecessary alarms.
+- ALB response time also uses a non-breaching
+  missing-data policy.
+- Missing healthy-host data is treated as breaching
+  to improve application availability monitoring.
+- Missing metric data does not conclusively establish
+  the absence of errors.
+- HTTP error, DynamoDB throttle and system error graphs
+  displayed no data during dashboard inspection.
+- Actual failure-triggered alarm transitions and SNS
+  notification delivery have not been validated.
+- Not every dashboard metric has been independently
+  validated against live datapoints.
+- The traffic validation was a lightweight functional
+  test, not a production load or stress test.
+- Container Insights remains disabled for development
+  cost control.
+- A single running ECS task does not provide full
+  application high availability.
+
 ## Engineering Results
 
 | Engineering Metric | Result |
@@ -516,9 +737,21 @@ These requests require access from the trusted IP address configured in the ALB 
 | Baggage retrieval endpoint | HTTP 200 |
 | NAT-free task deployment | Verified in both Availability Zones |
 | CloudWatch log delivery | Verified |
+| CloudWatch metric alarms | 11 deployed |
+| CloudWatch alarm state | All OK at validation |
+| CloudWatch dashboard | 12 widgets |
+| Monitoring traffic test | 20/20 HTTP 200 |
+| Observed request success rate | 100% of sample |
+| ALB request metric collection | Verified |
+| DynamoDB read capacity collection | Verified |
+| DynamoDB GetItem latency collection | Verified |
+| Average DynamoDB GetItem latency | 29.72 ms |
 | Post-deployment Terraform plan | No changes |
+| Terraform exit code | 0 |
 
-Security and deployment results reflect the environment, software versions, and vulnerability databases available at the time of validation.
+Security, performance and deployment results reflect the
+environment, software versions, test conditions and
+vulnerability databases available at the time of validation.
 
 ## Infrastructure Security Assessment
 
@@ -555,7 +788,20 @@ This project demonstrates practical experience in:
 - VPC Flow Logs analysis.
 - NAT Gateway dependency removal.
 - ECS deployment verification.
+- GitHub OIDC federation.
+- Immutable container image deployment.
+- ECR manifest resolution.
+- Asynchronous AWS operation troubleshooting.
+- Bounded retry implementation.
 - CloudWatch application log analysis.
+- CloudWatch metric alarm configuration.
+- Terraform-managed operational dashboards.
+- CloudWatch metric namespaces and dimensions.
+- Metric statistics and aggregation periods.
+- Missing-data alarm evaluation.
+- Live application traffic and metric correlation.
+- DynamoDB performance monitoring.
+- Infrastructure drift verification.
 - Infrastructure cost optimization.
 - Git version control and security-conscious documentation.
 
@@ -570,7 +816,7 @@ This project demonstrates practical experience in:
 - [x] Phase 7 — ECS Fargate, ALB, and NAT-free connectivity
 - [x] Phase 8 — Amazon DynamoDB integration
 - [x] Phase 9 — Automated CD pipeline using GitHub OIDC
-- [ ] Phase 10 — CloudWatch monitoring and alerting
+- [x] Phase 10 — CloudWatch monitoring and observability
 - [ ] Phase 11 — Lambda, DynamoDB Streams, and SNS
 - [ ] Phase 12 — Amazon SQS integration
 - [ ] Phase 13 — Amazon API Gateway
@@ -586,6 +832,10 @@ This project demonstrates practical experience in:
 - NAT-free task startup has been verified in both Availability Zones, but interface endpoints remain deployed in one Availability Zone.
 - ECS autoscaling is not yet configured.
 - Container Insights is disabled for development cost control.
+- Alarm failure detection and SNS notification delivery remain untested.
+- Sparse metrics may report OK without observed datapoints.
+- Not all dashboard metrics have been independently validated.
+- Production load and stress testing have not been performed.
 - CI/CD failure-handling branches require broader testing.
 - Serialized deployments do not guarantee commit ordering.
 - OIDC trust is not restricted to one specific workflow file.
@@ -607,8 +857,18 @@ implemented and validated through ECS revision 5.
 Phase 9 is complete, including automated deployment,
 resilient verification and independent infrastructure validation.
 
-The next implementation phase is CloudWatch monitoring
-and alerting.
+Phase 10 monitoring infrastructure has been deployed and validated.
+
+The CloudWatch implementation includes eleven metric alarms,
+a centralized dashboard with twelve widgets, and live
+application and database metric verification.
+
+Repository security scanning and the final Phase 10
+Git commit are pending.
+
+The next implementation phase is Phase 11 — Lambda,
+DynamoDB Streams, and SNS event-driven automation
+and notifications.
 
 SkyTrack remains a controlled development demonstration,
 not a production-ready airline baggage tracking system.
@@ -618,4 +878,5 @@ for deployment incidents and corrective actions.
 
 This project demonstrates hands-on AWS cloud engineering,
 infrastructure automation, DevOps, container orchestration,
-security remediation, cost optimization, and troubleshooting.
+security remediation, operational monitoring, observability,
+cost optimization, and troubleshooting.
