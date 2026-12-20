@@ -315,6 +315,39 @@ Deployment is restricted to eligible main-branch workflow runs.
 
 AWS API execution time is additional to the retry sleep.
 
+### ECS Deployment Verification Reliability
+
+The deployment pipeline uses bounded polling to accommodate
+potential transient ECS service states after deployment.
+
+| Configuration | Value |
+|---|---|
+| Maximum verification attempts | 12 |
+| Retry interval | 10 seconds |
+| Maximum cumulative retry sleep | 110 seconds |
+| Service verification conditions | 9 |
+| Immutable image verification | Required |
+| Verification failure | Blocks pipeline success |
+
+Workflow #14 successfully validated ECS revision 5.
+All nine service conditions passed on the first attempt.
+
+Independent AWS validation confirmed:
+
+- ECS service ACTIVE with rollout COMPLETED.
+- One desired and one running task.
+- Zero pending tasks and failed deployment tasks.
+- Healthy Application Load Balancer target.
+- Application health endpoint returned HTTP 200.
+- Original DynamoDB baggage record and history preserved.
+- Terraform plan returned no changes.
+
+The retry and timeout branches require additional testing.
+AWS API execution time is additional to the retry sleep.
+
+See [INC-004](docs/cicd-troubleshooting.md#inc-004-ecs-deployment-verification-failure)
+for investigation and corrective actions.
+
 ### Infrastructure and Deployment Ownership
 
 Terraform manages AWS infrastructure.
@@ -334,7 +367,7 @@ revisions during Terraform resource replacement.
 | GitHub OIDC authentication | Passed |
 | Trivy security gate | Passed |
 | ECR security gate | Passed |
-| ECS task definition | Revision 3 |
+| ECS task definition | Revision 5 |
 | ECS rollout state | COMPLETED |
 | ALB target health | Healthy |
 | Application health | HTTP 200 |
@@ -470,7 +503,7 @@ These requests require access from the trusted IP address configured in the ALB 
 | Validated v8 HIGH vulnerabilities | 0 |
 | Validated v8 CRITICAL vulnerabilities | 0 |
 | Automated ECS deployment | Completed |
-| Validated ECS task revision | 3 |
+| Validated ECS task revision | 5 |
 | GitHub OIDC authentication | Verified |
 | ECR security gate | Passed |
 | ECR scan polling | Verified |
@@ -536,7 +569,7 @@ This project demonstrates practical experience in:
 - [x] Phase 6 — Amazon ECR and infrastructure security
 - [x] Phase 7 — ECS Fargate, ALB, and NAT-free connectivity
 - [x] Phase 8 — Amazon DynamoDB integration
-- [ ] Phase 9 — Automated CD pipeline using GitHub OIDC
+- [x] Phase 9 — Automated CD pipeline using GitHub OIDC
 - [ ] Phase 10 — CloudWatch monitoring and alerting
 - [ ] Phase 11 — Lambda, DynamoDB Streams, and SNS
 - [ ] Phase 12 — Amazon SQS integration
@@ -569,9 +602,10 @@ In active development.
 Amazon DynamoDB integration and persistence testing are complete.
 
 Automated CI/CD using GitHub OIDC has been successfully
-implemented and validated through ECS revision 3.
+implemented and validated through ECS revision 5.
 
-Phase 9 finalization is pending final workflow verification.
+Phase 9 is complete, including automated deployment,
+resilient verification and independent infrastructure validation.
 
 The next implementation phase is CloudWatch monitoring
 and alerting.

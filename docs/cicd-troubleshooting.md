@@ -136,6 +136,63 @@ and explicit completion verification.
 
 Retry mechanisms must not bypass security gates.
 
+## INC-004: ECS Deployment Verification Failure
+
+### Symptoms
+
+Workflow #13 failed its final deployment verification
+despite successfully deploying ECS revision 4.
+
+### Suspected Root Cause
+
+A transient ECS state inconsistency between the service
+stability waiter and the custom verification step.
+
+The exact failing condition was not captured.
+
+### Investigation
+
+- Confirmed ECS revision 4 was successfully deployed.
+- Ruled out deployment rollback.
+- Independently validated all nine service conditions.
+- Confirmed the registered image matched the published digest.
+- Reviewed the original workflow failure logs.
+
+### Resolution
+
+Implemented bounded ECS verification polling:
+
+- Maximum attempts: 12.
+- Retry interval: 10 seconds.
+- Maximum cumulative retry sleep: 110 seconds.
+- Individual reporting of nine verification conditions.
+- Preserved immutable image verification.
+- Preserved strict deployment failure enforcement.
+
+### Validation
+
+- Successful commit: a711b17.
+- GitHub Actions workflow #14: Successful.
+- ECS task definition: skytrack-dev:5.
+- All nine conditions passed on attempt 1.
+- Immutable image verification passed.
+- ALB target healthy.
+- Application health HTTP 200.
+- Original baggage record and history preserved.
+- Terraform plan exit code 0.
+
+### Remaining Limitations
+
+The retry branch was not exercised during the successful
+deployment. The suspected timing issue was not conclusively
+proven.
+
+### Lesson Learned
+
+Cloud deployment verification should accommodate transient
+states while retaining strict success criteria and providing
+actionable diagnostic output.
+
 ## Remaining Engineering Considerations
 
 - Broader testing of failure-handling branches.
@@ -143,7 +200,7 @@ Retry mechanisms must not bypass security gates.
 - Review of third-party GitHub Actions version pinning.
 - Coordination of Terraform task configuration changes.
 - ECR image retention and rollback availability.
-- Final verification after temporary diagnostic removal.
+- Runtime testing of ECS verification retry and timeout branches.
 
 ## Conclusion
 
