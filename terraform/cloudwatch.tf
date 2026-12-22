@@ -25,6 +25,12 @@ resource "aws_cloudwatch_metric_alarm" "ecs_cpu_high" {
   }
 
   treat_missing_data = "missing"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # ECS memory utilization alarm
@@ -49,6 +55,12 @@ resource "aws_cloudwatch_metric_alarm" "ecs_memory_high" {
   }
 
   treat_missing_data = "missing"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # ==================================================
@@ -76,6 +88,12 @@ resource "aws_cloudwatch_metric_alarm" "alb_healthy_hosts_low" {
   }
 
   treat_missing_data = "breaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # Detect application HTTP 5XX errors
@@ -99,6 +117,12 @@ resource "aws_cloudwatch_metric_alarm" "alb_target_5xx_high" {
   }
 
   treat_missing_data = "notBreaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # Detect slow application responses
@@ -123,6 +147,12 @@ resource "aws_cloudwatch_metric_alarm" "alb_response_time_high" {
   }
 
   treat_missing_data = "notBreaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # ==================================================
@@ -149,6 +179,12 @@ resource "aws_cloudwatch_metric_alarm" "dynamodb_read_throttle" {
   }
 
   treat_missing_data = "notBreaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # Detect DynamoDB write throttling
@@ -171,6 +207,12 @@ resource "aws_cloudwatch_metric_alarm" "dynamodb_write_throttle" {
   }
 
   treat_missing_data = "notBreaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
 
 # Detect DynamoDB system errors by operation
@@ -201,4 +243,10 @@ resource "aws_cloudwatch_metric_alarm" "dynamodb_system_errors" {
   }
 
   treat_missing_data = "notBreaching"
+
+  actions_enabled = true
+  alarm_actions   = [aws_sns_topic.operational_alerts.arn]
+  ok_actions      = [aws_sns_topic.operational_alerts.arn]
+
+  depends_on = [aws_sns_topic_policy.operational_alerts]
 }
