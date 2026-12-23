@@ -1,3 +1,4 @@
+
 data "aws_iam_policy_document" "lambda_assume_role" {
   statement {
     effect  = "Allow"
@@ -96,6 +97,19 @@ data "aws_iam_policy_document" "lambda_baggage_processor" {
 
     resources = [
       "${aws_cloudwatch_log_group.lambda_baggage_processor.arn}:*"
+    ]
+  }
+
+  statement {
+    sid    = "SendFailedBaggageEvents"
+    effect = "Allow"
+
+    actions = [
+      "sqs:SendMessage"
+    ]
+
+    resources = [
+      aws_sqs_queue.baggage_failures.arn
     ]
   }
 }

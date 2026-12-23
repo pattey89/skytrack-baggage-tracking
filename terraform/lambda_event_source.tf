@@ -1,3 +1,4 @@
+
 resource "aws_lambda_event_source_mapping" "baggage_stream" {
   event_source_arn = aws_dynamodb_table.baggage.stream_arn
   function_name    = aws_lambda_function.baggage_processor.arn
@@ -17,6 +18,12 @@ resource "aws_lambda_event_source_mapping" "baggage_stream" {
   function_response_types = [
     "ReportBatchItemFailures"
   ]
+
+  destination_config {
+    on_failure {
+      destination_arn = aws_sqs_queue.baggage_failures.arn
+    }
+  }
 
   depends_on = [
     aws_iam_role_policy.lambda_baggage_processor
