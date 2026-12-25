@@ -880,3 +880,12 @@ This project demonstrates hands-on AWS cloud engineering,
 infrastructure automation, DevOps, container orchestration,
 security remediation, operational monitoring, observability,
 cost optimization, and troubleshooting.
+
+## SkyTrack Web Dashboard
+
+SkyTrack includes an interactive passenger tracking and staff operations
+dashboard accessible through the restricted Application Load Balancer
+at `/dashboard`.
+
+See [Dashboard Deployment and Validation](docs/dashboard-validation.md)
+for implementation details, test results, and known limitations.
