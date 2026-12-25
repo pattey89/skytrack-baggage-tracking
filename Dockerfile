@@ -31,7 +31,10 @@ COPY --from=builder /opt/venv /opt/venv
 
 ENV PATH="/opt/venv/bin:$PATH"
 
+# Copy application and dashboard files
 COPY app.py .
+COPY templates/ ./templates/
+COPY static/ ./static/
 
 # Create non-root user
 RUN addgroup -S appgroup \

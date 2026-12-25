@@ -33,7 +33,7 @@ jobs:
           python -m pip install -r requirements-dev.txt
 
       - name: Run automated tests
-        run: python -m pytest tests/test_app.py -v
+        run: python -m pytest tests/ -v
 
   security:
     name: Container Security Scan

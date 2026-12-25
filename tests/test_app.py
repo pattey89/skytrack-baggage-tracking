@@ -1,4 +1,3 @@
-
 import boto3
 import pytest
 
@@ -198,3 +197,48 @@ def test_invalid_bag_status(client):
 
     assert tracked.get_json()["current_status"] == "Loaded"
     assert len(tracked.get_json()["history"]) == 2
+
+
+# ==========================================
+# TEST 8: DASHBOARD PAGE
+# ==========================================
+
+def test_dashboard_page(client):
+    response = client.get("/dashboard")
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/html"
+
+    assert b"SkyTrack" in response.data
+    assert b"passenger-panel" in response.data
+    assert b"staff-panel" in response.data
+
+
+# ==========================================
+# TEST 9: DASHBOARD CSS
+# ==========================================
+
+def test_dashboard_css(client):
+    response = client.get("/static/dashboard.css")
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/css"
+    assert len(response.data) > 0
+
+
+# ==========================================
+# TEST 10: DASHBOARD JAVASCRIPT
+# ==========================================
+
+def test_dashboard_javascript(client):
+    response = client.get("/static/dashboard.js")
+
+    assert response.status_code == 200
+
+    assert response.mimetype in (
+        "text/javascript",
+        "application/javascript"
+    )
+
+    assert b"DOMContentLoaded" in response.data
+    assert b"apiRequest" in response.data

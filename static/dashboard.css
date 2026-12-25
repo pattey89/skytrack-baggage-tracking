@@ -1,0 +1,691 @@
+
+/* ==========================================
+   SKYTRACK DASHBOARD — GLOBAL STYLES
+   ========================================== */
+
+:root {
+    --navy: #102a43;
+    --blue: #175cd3;
+    --blue-hover: #1249a8;
+    --background: #f0f4f8;
+    --white: #ffffff;
+    --text: #243b53;
+    --muted: #62758a;
+    --border: #d9e2ec;
+    --green: #15803d;
+    --red: #b91c1c;
+    --amber: #92400e;
+    --radius: 12px;
+    --shadow: 0 4px 16px rgba(16, 42, 67, 0.06);
+}
+
+* {
+    box-sizing: border-box;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+body {
+    margin: 0;
+    font-family: "Segoe UI", Arial, sans-serif;
+    background: var(--background);
+    color: var(--text);
+    line-height: 1.6;
+}
+
+h1, h2, h3, p {
+    margin-top: 0;
+}
+
+h2 {
+    font-size: 1.35rem;
+    margin-bottom: 8px;
+}
+
+h3 {
+    font-size: 1.05rem;
+}
+
+button, input, select {
+    font: inherit;
+}
+
+/* ==========================================
+   HEADER
+   ========================================== */
+
+.header {
+    background: var(--navy);
+    color: var(--white);
+    padding: 20px 5%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.brand-icon {
+    font-size: 2.5rem;
+}
+
+.brand h1 {
+    font-size: 1.8rem;
+    margin: 0;
+    letter-spacing: 1px;
+}
+
+.brand p {
+    margin: 0;
+    font-size: 0.85rem;
+    color: #bcccdc;
+}
+
+.system-status {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #fbbf24;
+    flex-shrink: 0;
+}
+
+.status-dot.healthy {
+    background: #4ade80;
+}
+
+.status-dot.unhealthy {
+    background: #f87171;
+}
+
+/* ==========================================
+   MAIN CONTAINER AND HERO
+   ========================================== */
+
+.container {
+    max-width: 1200px;
+    margin: 32px auto;
+    padding: 0 24px;
+}
+
+.hero {
+    padding: 40px;
+    margin-bottom: 24px;
+    border-radius: var(--radius);
+    background: linear-gradient(
+        120deg,
+        #102a43,
+        #175cd3
+    );
+    color: var(--white);
+}
+
+.eyebrow {
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: #bfdbfe;
+}
+
+.hero h2 {
+    font-size: clamp(1.7rem, 4vw, 2.6rem);
+    line-height: 1.2;
+    margin: 15px 0;
+}
+
+.hero p {
+    color: #dbeafe;
+    max-width: 650px;
+}
+
+.demo-badge {
+    display: inline-block;
+    background: rgba(255, 255, 255, 0.15);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+}
+
+/* ==========================================
+   NAVIGATION
+   ========================================== */
+
+.tabs {
+    display: flex;
+    gap: 8px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+}
+
+.tab {
+    padding: 14px 22px;
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    border-bottom: 3px solid transparent;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.tab:hover {
+    color: var(--blue);
+}
+
+.tab.active {
+    color: var(--blue);
+    border-bottom-color: var(--blue);
+}
+
+/* ==========================================
+   CARDS
+   ========================================== */
+
+.card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 26px;
+    margin-bottom: 24px;
+    box-shadow: var(--shadow);
+}
+
+.card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.card-heading h2,
+.card-heading p {
+    margin-bottom: 0;
+}
+
+.muted {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+/* ==========================================
+   FORMS AND INPUTS
+   ========================================== */
+
+label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+}
+
+input,
+select {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--white);
+    color: var(--text);
+    margin-bottom: 16px;
+    min-width: 0;
+}
+
+input:focus,
+select:focus {
+    outline: 2px solid #93c5fd;
+    outline-offset: 1px;
+    border-color: var(--blue);
+}
+
+input::placeholder {
+    color: #829ab1;
+}
+
+.input-group {
+    display: flex;
+    align-items: stretch;
+    gap: 12px;
+}
+
+.input-group input {
+    flex: 1;
+    margin-bottom: 0;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+}
+
+/* ==========================================
+   BUTTONS
+   ========================================== */
+
+.primary-button,
+.secondary-button {
+    padding: 12px 20px;
+    border-radius: 8px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.primary-button {
+    border: 1px solid var(--blue);
+    background: var(--blue);
+    color: var(--white);
+}
+
+.primary-button:hover {
+    background: var(--blue-hover);
+}
+
+.secondary-button {
+    background: var(--white);
+    color: var(--blue);
+    border: 1px solid var(--border);
+}
+
+.secondary-button:hover {
+    background: #eff6ff;
+}
+
+button:focus-visible {
+    outline: 3px solid #93c5fd;
+    outline-offset: 3px;
+}
+
+button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.full-width {
+    width: 100%;
+}
+
+/* ==========================================
+   RESPONSE MESSAGES
+   ========================================== */
+
+.message {
+    margin-top: 16px;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.message:empty {
+    display: none;
+}
+
+.message.success {
+    padding: 12px;
+    color: var(--green);
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    border-radius: 8px;
+}
+
+.message.error {
+    padding: 12px;
+    color: var(--red);
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 8px;
+}
+
+.message.info {
+    padding: 12px;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 8px;
+}
+
+/* ==========================================
+   BAGGAGE STATUS
+   ========================================== */
+
+.status-badge {
+    display: inline-block;
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    background: #e2e8f0;
+    color: #334155;
+    overflow-wrap: anywhere;
+}
+
+.status-checked-in {
+    background: #dbeafe;
+    color: #1e40af;
+}
+
+.status-screened {
+    background: #e0e7ff;
+    color: #3730a3;
+}
+
+.status-loaded {
+    background: #fef3c7;
+    color: #92400e;
+}
+
+.status-in-transit {
+    background: #ede9fe;
+    color: #5b21b6;
+}
+
+.status-arrived {
+    background: #ccfbf1;
+    color: #115e59;
+}
+
+.status-delivered {
+    background: #dcfce7;
+    color: #166534;
+}
+
+/* ==========================================
+   FLIGHT ROUTE
+   ========================================== */
+
+.flight-route {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 28px;
+    margin: 24px 0;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.airport {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+}
+
+.airport span {
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+.airport strong {
+    font-size: 2rem;
+    color: var(--navy);
+    letter-spacing: 2px;
+    overflow-wrap: anywhere;
+}
+
+.flight-info {
+    text-align: center;
+    color: var(--blue);
+    font-weight: 600;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.flight-line {
+    font-size: 1rem;
+    color: #829ab1;
+}
+
+/* ==========================================
+   TRACKING TIMELINE
+   ========================================== */
+
+.timeline {
+    list-style: none;
+    margin: 24px 0 0;
+    padding: 0 0 0 16px;
+}
+
+.timeline li {
+    position: relative;
+    border-left: 2px solid #bfdbfe;
+    padding: 0 0 26px 24px;
+}
+
+.timeline li::before {
+    content: "";
+    position: absolute;
+    left: -7px;
+    top: 5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--blue);
+    box-shadow: 0 0 0 4px #dbeafe;
+}
+
+.timeline li:last-child {
+    border-left-color: transparent;
+    padding-bottom: 0;
+}
+
+.timeline li:last-child::before {
+    background: var(--green);
+    box-shadow: 0 0 0 4px #dcfce7;
+}
+
+.timeline strong {
+    display: block;
+    font-size: 0.95rem;
+}
+
+.timeline time {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+/* ==========================================
+   STAFF OPERATIONS
+   ========================================== */
+
+.notice {
+    background: #fffbeb;
+    color: var(--amber);
+    border: 1px solid #fde68a;
+    padding: 14px 18px;
+    border-radius: 8px;
+    font-size: 0.85rem;
+    margin-bottom: 24px;
+}
+
+.metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.metric-card {
+    background: var(--white);
+    border: 1px solid var(--border);
+    border-top: 3px solid var(--blue);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+}
+
+.metric-card span {
+    display: block;
+    font-size: 0.85rem;
+    color: var(--muted);
+}
+
+.metric-card strong {
+    display: block;
+    font-size: 2rem;
+    color: var(--navy);
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+.operations-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+}
+
+/* ==========================================
+   BAGGAGE INVENTORY TABLE
+   ========================================== */
+
+.table-container {
+    width: 100%;
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+thead {
+    background: #f0f4f8;
+    color: var(--navy);
+}
+
+th,
+td {
+    padding: 14px 12px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+}
+
+th {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+tbody tr:hover {
+    background: #f8fafc;
+}
+
+/* ==========================================
+   FOOTER
+   ========================================== */
+
+.footer {
+    background: var(--navy);
+    color: #bcccdc;
+    text-align: center;
+    padding: 26px 20px;
+    font-size: 0.8rem;
+    margin-top: 40px;
+}
+
+.footer p {
+    margin: 5px 0;
+}
+
+/* ==========================================
+   RESPONSIVE DESIGN
+   ========================================== */
+
+@media (max-width: 768px) {
+
+    .header {
+        flex-wrap: wrap;
+    }
+
+    .container {
+        margin: 20px auto;
+        padding: 0 16px;
+    }
+
+    .hero {
+        padding: 28px;
+    }
+
+    .card {
+        padding: 20px;
+    }
+
+    .metrics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .operations-grid {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .flight-route {
+        padding: 20px 12px;
+        gap: 10px;
+    }
+
+    .flight-line {
+        font-size: 0.65rem;
+    }
+
+    .airport strong {
+        font-size: 1.5rem;
+    }
+}
+
+@media (max-width: 480px) {
+
+    .input-group {
+        flex-direction: column;
+    }
+
+    .tabs {
+        gap: 0;
+    }
+
+    .tab {
+        flex: 1;
+        padding: 12px 8px;
+        font-size: 0.85rem;
+    }
+
+    .card-heading {
+        align-items: flex-start;
+        flex-wrap: wrap;
+    }
+
+    .form-grid {
+        grid-template-columns: 1fr;
+        gap: 0;
+    }
+
+    .metric-card {
+        padding: 15px;
+    }
+
+    .flight-line {
+        font-size: 0.5rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    * {
+        transition: none !important;
+    }
+}

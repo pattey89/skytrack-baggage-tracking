@@ -1,12 +1,12 @@
-
 import os
 import boto3
 
 from datetime import datetime, timezone
-from flask import Flask, request, jsonify
+from flask import Flask, request, jsonify, render_template
 from botocore.exceptions import ClientError
 
 app = Flask(__name__)
+
 
 # ==========================================
 # DYNAMODB CONFIGURATION
@@ -54,6 +54,16 @@ def home():
         "status": "running",
         "message": "Welcome to SkyTrack API"
     }), 200
+
+
+# ==========================================
+# DASHBOARD ENDPOINT
+# ==========================================
+
+@app.route("/dashboard", methods=["GET"])
+def dashboard():
+    """Render the SkyTrack baggage operations dashboard."""
+    return render_template("dashboard.html")
 
 
 # ==========================================

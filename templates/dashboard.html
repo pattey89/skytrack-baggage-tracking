@@ -1,0 +1,372 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>SkyTrack | Baggage Tracking</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='dashboard.css') }}">
+
+    <script defer
+            src="{{ url_for('static', filename='dashboard.js') }}">
+    </script>
+</head>
+
+<body>
+
+<header class="header">
+    <div class="brand">
+        <span class="brand-icon">✈</span>
+        <div>
+            <h1>SkyTrack</h1>
+            <p>Airline Baggage Tracking System</p>
+        </div>
+    </div>
+
+    <div class="system-status">
+        <span id="health-indicator" class="status-dot"></span>
+        <span id="system-health">Checking system...</span>
+    </div>
+</header>
+
+<main class="container">
+
+    <section class="hero">
+        <span class="eyebrow">CLOUD-POWERED BAGGAGE TRACKING</span>
+
+        <h2>Your baggage. Every step of the journey.</h2>
+
+        <p>
+            Track baggage movement from the origin airport
+            to the final destination.
+        </p>
+
+        <span class="demo-badge">Demonstration Environment</span>
+    </section>
+
+    <nav class="tabs" aria-label="Dashboard navigation">
+
+        <button type="button"
+                class="tab active"
+                data-panel="passenger-panel"
+                aria-controls="passenger-panel">
+            Passenger Tracking
+        </button>
+
+        <button type="button"
+                class="tab"
+                data-panel="staff-panel"
+                aria-controls="staff-panel">
+            Staff Operations
+        </button>
+
+    </nav>
+
+    <!-- PASSENGER TRACKING -->
+
+    <section id="passenger-panel" class="panel">
+
+        <div class="card">
+            <h2>Track Your Baggage</h2>
+
+            <p class="muted">
+                Enter your baggage tag to view its current location
+                and tracking history.
+            </p>
+
+            <form id="tracking-form">
+
+                <label for="tracking-tag">Baggage Tag</label>
+
+                <div class="input-group">
+
+                    <input type="text"
+                           id="tracking-tag"
+                           placeholder="BAG-40001"
+                           maxlength="100"
+                           required>
+
+                    <button type="submit" class="primary-button">
+                        Track Baggage
+                    </button>
+
+                </div>
+
+            </form>
+
+            <div id="tracking-message"
+                 class="message"
+                 role="status"
+                 aria-live="polite"></div>
+        </div>
+
+        <!-- TRACKING RESULTS -->
+
+        <div id="tracking-result" class="card" hidden>
+
+            <div class="card-heading">
+
+                <div>
+                    <p class="muted">Baggage Tag</p>
+                    <h2 id="result-tag"></h2>
+                </div>
+
+                <span id="result-status" class="status-badge"></span>
+
+            </div>
+
+            <div class="flight-route">
+
+                <div class="airport">
+                    <span>Origin</span>
+                    <strong id="result-origin"></strong>
+                </div>
+
+                <div class="flight-info">
+                    <span id="result-flight"></span>
+                    <div class="flight-line">──────── ✈ ────────</div>
+                </div>
+
+                <div class="airport">
+                    <span>Destination</span>
+                    <strong id="result-destination"></strong>
+                </div>
+
+            </div>
+
+            <h3>Baggage Tracking History</h3>
+
+            <ol id="tracking-history" class="timeline"></ol>
+
+        </div>
+
+    </section>
+
+    <!-- STAFF OPERATIONS -->
+
+    <section id="staff-panel" class="panel" hidden>
+
+        <div class="notice">
+            Demonstration only. Staff operations are not protected
+            by separate application-level authentication.
+            Use synthetic baggage information only.
+        </div>
+
+        <!-- SUMMARY METRICS -->
+
+        <div class="metrics-grid">
+
+            <div class="metric-card">
+                <span>Total Baggage</span>
+                <strong id="metric-total">—</strong>
+            </div>
+
+            <div class="metric-card">
+                <span>Checked In</span>
+                <strong id="metric-checked-in">—</strong>
+            </div>
+
+            <div class="metric-card">
+                <span>In Transit</span>
+                <strong id="metric-in-transit">—</strong>
+            </div>
+
+            <div class="metric-card">
+                <span>Delivered</span>
+                <strong id="metric-delivered">—</strong>
+            </div>
+
+        </div>
+
+        <div class="operations-grid">
+
+            <!-- REGISTER BAGGAGE -->
+
+            <div class="card">
+
+                <h2>Register Baggage</h2>
+
+                <p class="muted">
+                    Create a new baggage tracking record.
+                </p>
+
+                <form id="registration-form">
+
+                    <label for="register-tag">Baggage Tag</label>
+
+                    <input type="text"
+                           id="register-tag"
+                           placeholder="BAG-50001"
+                           maxlength="100"
+                           required>
+
+                    <label for="register-flight">Flight Number</label>
+
+                    <input type="text"
+                           id="register-flight"
+                           placeholder="DL2026"
+                           maxlength="20"
+                           required>
+
+                    <div class="form-grid">
+
+                        <div>
+                            <label for="register-origin">
+                                Origin Airport
+                            </label>
+
+                            <input type="text"
+                                   id="register-origin"
+                                   placeholder="ATL"
+                                   pattern="[A-Za-z]{3}"
+                                   maxlength="3"
+                                   required>
+                        </div>
+
+                        <div>
+                            <label for="register-destination">
+                                Destination Airport
+                            </label>
+
+                            <input type="text"
+                                   id="register-destination"
+                                   placeholder="PVD"
+                                   pattern="[A-Za-z]{3}"
+                                   maxlength="3"
+                                   required>
+                        </div>
+
+                    </div>
+
+                    <button type="submit" class="primary-button full-width">
+                        Register Baggage
+                    </button>
+
+                </form>
+
+                <div id="registration-message"
+                     class="message"
+                     role="status"
+                     aria-live="polite"></div>
+
+            </div>
+
+            <!-- UPDATE BAGGAGE -->
+
+            <div class="card">
+
+                <h2>Update Baggage Status</h2>
+
+                <p class="muted">
+                    Record the latest baggage handling event.
+                </p>
+
+                <form id="update-form">
+
+                    <label for="update-tag">Baggage Tag</label>
+
+                    <input type="text"
+                           id="update-tag"
+                           placeholder="BAG-50001"
+                           maxlength="100"
+                           required>
+
+                    <label for="update-status">New Status</label>
+
+                    <select id="update-status" required>
+
+                        <option value="">Select status</option>
+                        <option value="Checked In">Checked In</option>
+                        <option value="Screened">Screened</option>
+                        <option value="Loaded">Loaded</option>
+                        <option value="In Transit">In Transit</option>
+                        <option value="Arrived">Arrived</option>
+                        <option value="Delivered">Delivered</option>
+
+                    </select>
+
+                    <button type="submit" class="primary-button full-width">
+                        Update Status
+                    </button>
+
+                </form>
+
+                <div id="update-message"
+                     class="message"
+                     role="status"
+                     aria-live="polite"></div>
+
+            </div>
+
+        </div>
+
+        <!-- BAGGAGE INVENTORY -->
+
+        <div class="card">
+
+            <div class="card-heading">
+
+                <div>
+                    <h2>Baggage Inventory</h2>
+                    <p class="muted">Records stored in Amazon DynamoDB</p>
+                </div>
+
+                <button type="button"
+                        id="refresh-bags"
+                        class="secondary-button">
+                    Refresh Records
+                </button>
+
+            </div>
+
+            <div id="inventory-message"
+                 class="message"
+                 role="status"
+                 aria-live="polite"></div>
+
+            <div class="table-container">
+
+                <table>
+
+                    <thead>
+                        <tr>
+                            <th scope="col">Baggage Tag</th>
+                            <th scope="col">Flight</th>
+                            <th scope="col">Origin</th>
+                            <th scope="col">Destination</th>
+                            <th scope="col">Status</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="baggage-table-body"></tbody>
+
+                </table>
+
+            </div>
+
+        </div>
+
+    </section>
+
+</main>
+
+<footer class="footer">
+
+    <p>SkyTrack — AWS Cloud &amp; DevOps Portfolio Project</p>
+
+    <p>
+        ECS Fargate · DynamoDB · Lambda · SNS · SQS · CloudWatch
+    </p>
+
+    <p>
+        Independent demonstration project.
+        Not affiliated with any airline.
+    </p>
+
+</footer>
+
+</body>
+</html>
